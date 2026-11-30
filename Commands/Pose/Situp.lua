@@ -57,9 +57,8 @@ return {
         ----------------------------------------------------------------
         -- NATURAL LANGUAGE (TANPA PREFIX)
         --
-        -- Parser berasal dari Perfix.lua (_G.BotVars.NLP).
-        -- Perfix.lua belum memiliki intent situp, jadi modul ini
-        -- mendaftarkan intent-nya sendiri ke NLP.Intents.
+        -- Perintah ditulis di file ini sendiri (lihat parser di bawah),
+        -- tidak memakai Perfix.lua.
         --
         -- Situp di sekitar pengirim (Admin atau CommandTarget):
         --   situp / Situp, mulai! / situp mulai / situp, mulai!
@@ -76,16 +75,408 @@ return {
         -- animasi situp.
         ----------------------------------------------------------------
 
-        local NLP = _G.BotVars.NLP
+        ----------------------------------------------------------------
+        -- PARSER PERINTAH (MANDIRI)
+        ----------------------------------------------------------------
+        -- Perintah file ini ditulis di sini sendiri dan tidak
+        -- memakai Perfix.lua. Perintah ditulis dengan kata biasa:
+        -- huruf besar/kecil dan tanda baca diabaikan, kata pengisi
+        -- ("tolong", "dong", "siap", dll) dilewati, dan salah ketik
+        -- satu huruf pada kata panjang (6 huruf atau lebih) tetap
+        -- dikenali. Pesan yang diawali simbol bukan perintah.
+        --
+        -- Format satu perintah (intent) pada NLP.Intents:
+        --   Words           = { kata = poin }
+        --   Phrases         = { ["dua kata"] = poin_tambahan }
+        --   Weak            = { kata = true }: kata lemah, hanya
+        --                     dihitung jika ada kata penentu yang cocok
+        --   Threshold       = skor minimal (default 2)
+        --   Priority        = pemenang jika skor sama (default 0)
+        --   StrictRemainder = true: tolak jika ada kata tak dikenal
+        --   NegatedWords    = kata yang dibalik oleh "jangan"
+        ----------------------------------------------------------------
 
-        if not NLP then
+        local function makeSet(list)
+            local set = {}
 
-            warn(
-                "[Situp] NLP tidak ditemukan. "
-                .. "Pastikan Perfix.lua dimuat lebih dulu."
-            )
+            for _, word in ipairs(list) do
+                set[word] = true
+            end
 
-        else
+            return set
+        end
+
+        -- Kata pengisi: diabaikan sepenuhnya.
+        local FILLERS = makeSet({
+            "tolong", "dong", "donk", "deh", "ya", "yah", "yaa",
+            "lah", "kah", "nih", "sih", "aja", "saja",
+            "dulu", "sekarang", "segera", "cepat", "cepetan",
+            "langsung", "usah", "now", "please", "pls", "plis",
+            "bot", "bots", "semua", "semuanya", "kalian", "kamu",
+            "anda", "kita", "kami", "all", "everyone",
+            "bareng", "barengan", "bersama",
+            "sir", "komandan", "siap", "t",
+            "buat", "bikin", "membuat", "membentuk", "form", "make",
+            "jadi", "menjadi",
+        })
+
+        -- Kata ganti diri: "saya" artinya pengirim, bukan nama pemain.
+        local SELF_WORDS = makeSet({
+            "saya", "aku", "gue", "gw", "gua", "ane", "ku",
+            "me", "myself",
+        })
+
+        -- Kata sambung: bukan bagian dari nama pemain.
+        local CONNECTORS = makeSet({
+            "ke", "di", "kepada", "untuk", "pada", "dengan", "sama",
+            "yang", "itu", "ini", "nya", "dan", "and", "to", "the", "a",
+            "tempat", "sini", "situ", "kesini", "kemari", "here", "there",
+            "sekitar", "around", "dari",
+        })
+
+        -- Kata negasi: "jangan <perintah>" berarti kebalikannya.
+        local NEGATIONS = makeSet({
+            "jangan", "janganlah", "tidak", "tak", "gak", "ga",
+            "nggak", "ngga", "enggak", "engga",
+            "no", "not", "dont", "don",
+        })
+
+        -- Pesan yang DIAWALI simbol ini bukan perintah.
+        local BLOCKED_PREFIXES = makeSet({
+            "/", "\\", "@", "!", "#", "$", "%", "^",
+            "&", "*", "(", ")", "|",
+        })
+
+        -- Pesan yang lebih panjang dari ini dianggap obrolan biasa.
+        local MAX_TOKENS = 8
+
+        -- "jalaaan" -> "jalan" (3 huruf sama atau lebih jadi 1)
+        local function collapseRepeats(word)
+            local result = {}
+            local index = 1
+
+            while index <= #word do
+                local char = word:sub(index, index)
+                local last = index
+
+                while word:sub(last + 1, last + 1) == char do
+                    last += 1
+                end
+
+                if last - index + 1 >= 3 then
+                    table.insert(result, char)
+                else
+                    table.insert(result, word:sub(index, last))
+                end
+
+                index = last + 1
+            end
+
+            return table.concat(result)
+        end
+
+        -- True jika dua kata hanya beda satu huruf (salah ganti,
+        -- kelebihan, kurang, atau dua huruf tertukar).
+        local function nearlyEqual(a, b)
+            if a == b then
+                return true
+            end
+
+            local lengthA = #a
+            local lengthB = #b
+
+            if math.abs(lengthA - lengthB) > 1 then
+                return false
+            end
+
+            local i = 1
+
+            while i <= lengthA
+                and i <= lengthB
+                and a:sub(i, i) == b:sub(i, i) do
+
+                i += 1
+
+            end
+
+            if i > lengthA or i > lengthB then
+                return true
+            end
+
+            local restA = a:sub(i + 1)
+            local restB = b:sub(i + 1)
+
+            if restA == restB then
+                return true
+            end
+
+            if restA == b:sub(i) then
+                return true
+            end
+
+            if a:sub(i) == restB then
+                return true
+            end
+
+            if a:sub(i, i) == b:sub(i + 1, i + 1)
+                and a:sub(i + 1, i + 1) == b:sub(i, i)
+                and a:sub(i + 2) == b:sub(i + 2) then
+
+                return true
+
+            end
+
+            return false
+        end
+
+        -- Cocokkan satu kata dengan kamus (toleran salah ketik
+        -- untuk kata dengan panjang 6 huruf atau lebih).
+        local function resolveWord(norm, vocabulary)
+            if vocabulary[norm] then
+                return norm
+            end
+
+            if #norm >= 6 then
+                for word in pairs(vocabulary) do
+                    if #word >= 6 and nearlyEqual(norm, word) then
+                        return word
+                    end
+                end
+            end
+
+            return nil
+        end
+
+        -- Memecah pesan menjadi daftar { raw = kata asli (untuk nama
+        -- pemain), norm = kata yang sudah dirapikan (untuk dicocokkan) }.
+        local function tokenize(text)
+            local tokens = {}
+
+            text = tostring(text or ""):lower()
+            text = text:gsub("[^%w%s_]", " ")
+
+            for word in text:gmatch("%S+") do
+                table.insert(tokens, {
+                    raw = word,
+                    norm = collapseRepeats(word),
+                })
+            end
+
+            return tokens
+        end
+
+        -- Mengembalikan: nama_intent, args, skor
+        -- atau nil jika pesan bukan perintah.
+        -- args = sisa kata yang tidak dikenal (misalnya nama pemain).
+        local function classify(text, intents)
+            text = tostring(text or "")
+
+            if type(intents) ~= "table" then
+                return nil
+            end
+
+            -- Pesan yang diawali simbol bukan perintah.
+            local firstCharacter = text:match("^%s*(.)")
+
+            if firstCharacter
+                and BLOCKED_PREFIXES[firstCharacter] then
+
+                return nil
+            end
+
+            -- Buang kata pengisi.
+            local content = {}
+
+            for _, token in ipairs(tokenize(text)) do
+                if not FILLERS[token.norm] then
+                    table.insert(content, token)
+                end
+            end
+
+            if #content == 0 or #content > MAX_TOKENS then
+                return nil
+            end
+
+            -- Negasi dan gabungan kata (untuk frasa).
+            local known = {}
+            local norms = {}
+            local negated = false
+
+            for index, token in ipairs(content) do
+                norms[index] = token.norm
+
+                if NEGATIONS[token.norm] then
+                    negated = true
+                    known[index] = true
+                end
+            end
+
+            local joined = " " .. table.concat(norms, " ") .. " "
+
+            -- Skor tiap intent.
+            local scores = {}
+
+            for name, def in pairs(intents) do
+                local strong = 0
+                local weak = 0
+                local counted = {}
+
+                for index, token in ipairs(content) do
+                    local word = resolveWord(token.norm, def.Words)
+
+                    if word then
+                        known[index] = true
+
+                        -- Kata yang diulang hanya dihitung sekali.
+                        if not counted[word] then
+                            counted[word] = true
+
+                            if def.Weak and def.Weak[word] then
+                                weak += def.Words[word]
+                            else
+                                strong += def.Words[word]
+                            end
+                        end
+                    end
+                end
+
+                if def.Phrases then
+                    for phrase, points in pairs(def.Phrases) do
+                        if joined:find(" " .. phrase .. " ", 1, true) then
+                            strong += points
+                        end
+                    end
+                end
+
+                local score = strong
+
+                if strong > 0 or not def.Weak then
+                    score += weak
+                end
+
+                scores[name] = score
+            end
+
+            -- "jangan <perintah>" menjadi kebalikannya.
+            if negated then
+                for name, def in pairs(intents) do
+                    if def.NegatedWords then
+                        for _, token in ipairs(content) do
+                            if resolveWord(token.norm, def.NegatedWords) then
+                                scores[name] = (scores[name] or 0)
+                                    + (def.Threshold or 2)
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+
+            -- Sisa kata yang tidak dikenal (misalnya nama pemain).
+            local args = {}
+
+            for index, token in ipairs(content) do
+                if not known[index]
+                    and not SELF_WORDS[token.norm]
+                    and not CONNECTORS[token.norm] then
+
+                    table.insert(args, token.raw)
+                end
+            end
+
+            -- Pilih pemenang.
+            local bestName
+            local bestScore
+            local bestPriority
+
+            for name, def in pairs(intents) do
+                local score = scores[name] or 0
+                local priority = def.Priority or 0
+
+                if score >= (def.Threshold or 2)
+                    and not (def.StrictRemainder and #args > 0) then
+
+                    if not bestName
+                        or score > bestScore
+                        or (score == bestScore
+                            and priority > bestPriority) then
+
+                        bestName = name
+                        bestScore = score
+                        bestPriority = priority
+                    end
+                end
+            end
+
+            if not bestName then
+                return nil
+            end
+
+            -- Dua perintah dengan skor dan prioritas sama berarti
+            -- ambigu: lebih aman diabaikan.
+            for name, def in pairs(intents) do
+                if name ~= bestName
+                    and (scores[name] or 0) == bestScore
+                    and (def.Priority or 0) == bestPriority
+                    and bestScore >= (def.Threshold or 2)
+                    and not (def.StrictRemainder and #args > 0) then
+
+                    return nil
+                end
+            end
+
+            return bestName, args, bestScore
+        end
+
+        -- Memilih nama pemain dari sisa kata (args): seluruh kata
+        -- digabung, lalu kata pertama, lalu kata terakhir.
+        local function resolveTarget(args, finder)
+            if type(args) ~= "table" or #args == 0 then
+                return nil
+            end
+
+            for _, candidate in ipairs({
+                table.concat(args, " "),
+                args[1],
+                args[#args],
+            }) do
+
+                if candidate and finder(candidate) then
+                    return candidate
+                end
+
+            end
+
+            return nil
+        end
+
+        ----------------------------------------------------------------
+        -- DAFTAR PERINTAH FILE INI
+        ----------------------------------------------------------------
+
+        local NLP = {
+            Intents = {},
+            Classify = classify,
+            ResolveTarget = resolveTarget,
+        }
+
+        do
+
+            -- Berhenti (menghentikan semua mode)
+            NLP.Intents.stop = {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    berhenti = 3,
+                    hentikan = 3,
+                    stop = 3,
+                    setop = 3,
+                    halt = 3,
+                    bubar = 3,
+                },
+            }
 
             NLP.Intents.situp =
                 NLP.Intents.situp
