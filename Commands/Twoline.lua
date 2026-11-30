@@ -54,13 +54,16 @@ return {
         ----------------------------------------------------------------
         -- FORMASI
         --
-        -- Dua kolom, empat baris, di belakang Target (A):
+        -- Dua kolom, tujuh baris, di belakang Target (A):
         --
-        --   B8  B7
-        --   B6  B5
-        --   B3  B4
-        --   B1  B2
-        --       A
+        --        B13
+        --   B11  B12
+        --   B9   B10
+        --   B8   B7
+        --   B6   B5
+        --   B3   B4
+        --   B1   B2
+        --        A
         --
         -- right : - ke kiri Target, + ke kanan Target
         -- row   : jumlah baris ke belakang Target (1 = baris terdekat)
@@ -82,6 +85,14 @@ return {
 
             { right =  1, row = 4 }, -- Slot 7 (B7)
             { right = -1, row = 4 }, -- Slot 8 (B8)
+
+            { right = -1, row = 5 }, -- Slot 9 (B9)
+            { right =  1, row = 5 }, -- Slot 10 (B10)
+
+            { right = -1, row = 6 }, -- Slot 11 (B11)
+            { right =  1, row = 6 }, -- Slot 12 (B12)
+
+            { right =  1, row = 7 }, -- Slot 13 (B13)
 
         }
 
