@@ -37,8 +37,10 @@ return {
         --   (Bot 1 gandeng Bot 2, Bot 3 gandeng Bot 4,
         --    Bot 5 gandeng Bot 6, Bot 7 gandeng Bot 8)
         --
-        -- Lepas gandengan (HANYA Admin):
-        --   unchain
+        -- Lepas gandengan:
+        --   unchain (HANYA Admin)
+        --   siap grak / tegak grak (Admin, admin tambahan, atau
+        --   CommandTarget)
         --
         -- Berhenti (HANYA Admin):
         --   berhenti / stop / bubar
@@ -80,6 +82,23 @@ return {
 
                     Words = {
                         unchain = 3,
+                    },
+                }
+
+            -- Siap grak / tegak grak: dianggap perintah berhenti.
+            -- Definisi sama dengan Carry.lua (carrystop), supaya tidak
+            -- bentrok siapa pun yang dimuat lebih dulu.
+            -- Priority -1 supaya perintah lain tetap menang.
+            NLP.Intents.carrystop =
+                NLP.Intents.carrystop
+                or {
+                    Threshold = 2,
+                    Priority = -1,
+                    StrictRemainder = true,
+
+                    Words = {
+                        grak = 2,
+                        tegak = 0,
                     },
                 }
 
@@ -620,6 +639,13 @@ return {
             local isCommandTarget =
                 vars.CommandTarget == sender
 
+            -- Admin tambahan dari AdminCommand.lua. Dicek langsung supaya
+            -- tetap dikenali walaupun Admin.lua yang dimuat tidak
+            -- memeriksa daftar admin tambahan.
+            local isAdditionalAdmin =
+                vars.AdditionalAdmins ~= nil
+                and vars.AdditionalAdmins[sender.UserId] == true
+
             --------------------------------------------------
             -- ANALISA PESAN (BAHASA NATURAL)
             --------------------------------------------------
@@ -674,6 +700,32 @@ return {
                 end
 
                 stopChain(true)
+                return
+            end
+
+            --------------------------------------------------
+            -- SIAP GRAK / TEGAK GRAK
+            -- Melepas gandengan (CancelAll), sama seperti unchain.
+            --
+            -- Admin: selalu melepas gandengan.
+            -- Admin tambahan (AdminCommand.lua) atau CommandTarget:
+            -- melepas gandengan hanya jika formasi rantai sedang
+            -- berjalan.
+            --------------------------------------------------
+
+            if intent == "carrystop" then
+
+                if senderIsAdmin then
+
+                    stopChain(true)
+                    return
+
+                end
+
+                if isAdditionalAdmin or isCommandTarget then
+                    stopChain(false)
+                end
+
                 return
             end
 

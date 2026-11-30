@@ -67,6 +67,838 @@ return {
 
 
         ----------------------------------------------------------------
+        -- PARSER PERINTAH (MANDIRI)
+        ----------------------------------------------------------------
+        -- Message.lua meneruskan chat Admin / CommandTarget sebagai
+        -- chat biasa, KECUALI pesan itu adalah perintah bot. Daftar
+        -- perintah ditulis di file ini sendiri dan tidak memakai
+        -- Perfix.lua: kosakata di bawah mengikuti perintah yang
+        -- dipakai modul-modul lain.
+        --
+        -- Perintah ditulis dengan kata biasa: huruf besar/kecil dan
+        -- tanda baca diabaikan, kata pengisi ("tolong", "dong",
+        -- "siap", dll) dilewati, dan salah ketik satu huruf pada kata
+        -- panjang (6 huruf atau lebih) tetap dikenali.
+        --
+        -- Format satu perintah (intent) pada INTENTS:
+        --   Words           = { kata = poin }
+        --   Phrases         = { ["dua kata"] = poin_tambahan }
+        --   Threshold       = skor minimal (default 2)
+        --   Priority        = pemenang jika skor sama (default 0)
+        --   StrictRemainder = true: tolak jika ada kata tak dikenal
+        --   NegatedWords    = kata yang dibalik oleh "jangan"
+        ----------------------------------------------------------------
+
+        local function makeSet(list)
+            local set = {}
+
+            for _, word in ipairs(list) do
+                set[word] = true
+            end
+
+            return set
+        end
+
+        -- Kata pengisi: diabaikan sepenuhnya.
+        local FILLERS = makeSet({
+            "tolong", "dong", "donk", "deh", "ya", "yah", "yaa",
+            "lah", "kah", "nih", "sih", "aja", "saja",
+            "dulu", "sekarang", "segera", "cepat", "cepetan",
+            "langsung", "usah", "now", "please", "pls", "plis",
+            "bot", "bots", "semua", "semuanya", "kalian", "kamu",
+            "anda", "kita", "kami", "all", "everyone",
+            "bareng", "barengan", "bersama",
+            "sir", "komandan", "siap", "t",
+            "buat", "bikin", "membuat", "membentuk", "form", "make",
+            "jadi", "menjadi",
+        })
+
+        -- Kata ganti diri: "saya" artinya pengirim, bukan nama pemain.
+        local SELF_WORDS = makeSet({
+            "saya", "aku", "gue", "gw", "gua", "ane", "ku",
+            "me", "myself",
+        })
+
+        -- Kata sambung: bukan bagian dari nama pemain.
+        local CONNECTORS = makeSet({
+            "ke", "di", "kepada", "untuk", "pada", "dengan", "sama",
+            "yang", "itu", "ini", "nya", "dan", "and", "to", "the", "a",
+            "tempat", "sini", "situ", "kesini", "kemari", "here", "there",
+            "sekitar", "around", "dari",
+        })
+
+        -- Kata negasi: "jangan ikuti saya" berarti berhenti.
+        local NEGATIONS = makeSet({
+            "jangan", "janganlah", "tidak", "tak", "gak", "ga",
+            "nggak", "ngga", "enggak", "engga",
+            "no", "not", "dont", "don",
+        })
+
+        -- Pesan yang DIAWALI simbol ini bukan perintah.
+        local BLOCKED_PREFIXES = makeSet({
+            "/", "\\", "@", "!", "#", "$", "%", "^",
+            "&", "*", "(", ")", "|",
+        })
+
+        -- Pesan yang lebih panjang dari ini dianggap obrolan biasa.
+        local MAX_TOKENS = 8
+
+        -- "jalaaan" -> "jalan" (3 huruf sama atau lebih jadi 1)
+        local function collapseRepeats(word)
+            local result = {}
+            local index = 1
+
+            while index <= #word do
+                local char = word:sub(index, index)
+                local last = index
+
+                while word:sub(last + 1, last + 1) == char do
+                    last += 1
+                end
+
+                if last - index + 1 >= 3 then
+                    table.insert(result, char)
+                else
+                    table.insert(result, word:sub(index, last))
+                end
+
+                index = last + 1
+            end
+
+            return table.concat(result)
+        end
+
+        -- True jika dua kata hanya beda satu huruf (salah ganti,
+        -- kelebihan, kurang, atau dua huruf tertukar).
+        local function nearlyEqual(a, b)
+            if a == b then
+                return true
+            end
+
+            local lengthA = #a
+            local lengthB = #b
+
+            if math.abs(lengthA - lengthB) > 1 then
+                return false
+            end
+
+            local i = 1
+
+            while i <= lengthA
+                and i <= lengthB
+                and a:sub(i, i) == b:sub(i, i) do
+
+                i += 1
+
+            end
+
+            if i > lengthA or i > lengthB then
+                return true
+            end
+
+            local restA = a:sub(i + 1)
+            local restB = b:sub(i + 1)
+
+            if restA == restB then
+                return true
+            end
+
+            if restA == b:sub(i) then
+                return true
+            end
+
+            if a:sub(i) == restB then
+                return true
+            end
+
+            if a:sub(i, i) == b:sub(i + 1, i + 1)
+                and a:sub(i + 1, i + 1) == b:sub(i, i)
+                and a:sub(i + 2) == b:sub(i + 2) then
+
+                return true
+
+            end
+
+            return false
+        end
+
+        -- Cocokkan satu kata dengan kamus (toleran salah ketik
+        -- untuk kata dengan panjang 6 huruf atau lebih).
+        local function resolveWord(norm, vocabulary)
+            if vocabulary[norm] then
+                return norm
+            end
+
+            if #norm >= 6 then
+                for word in pairs(vocabulary) do
+                    if #word >= 6 and nearlyEqual(norm, word) then
+                        return word
+                    end
+                end
+            end
+
+            return nil
+        end
+
+        -- Memecah pesan menjadi daftar { raw = kata asli,
+        -- norm = kata yang sudah dirapikan (untuk dicocokkan) }.
+        local function tokenize(text)
+            local tokens = {}
+
+            text = tostring(text or ""):lower()
+            text = text:gsub("[^%w%s_]", " ")
+
+            for word in text:gmatch("%S+") do
+                table.insert(tokens, {
+                    raw = word,
+                    norm = collapseRepeats(word),
+                })
+            end
+
+            return tokens
+        end
+
+        -- Kata gerak milik perintah ikuti. Dikenali (tanpa poin)
+        -- agar "bubar jalan" tetap berarti berhenti, dan dipakai
+        -- untuk membalik "jangan ikuti saya" menjadi berhenti.
+        local FOLLOW_WORDS = {
+            "ikuti", "ikut", "ikutin", "mengikuti", "follow",
+            "following", "kejar", "bergerak", "gerak", "maju",
+            "jalan", "berjalan", "ayo", "yuk", "mari", "move",
+            "walk", "forward", "march",
+        }
+
+        -- Perintah berhenti (menghentikan semua mode).
+        local function makeStopIntent()
+            local words = {
+                berhenti = 3,
+                hentikan = 3,
+                stop = 3,
+                setop = 3,
+                halt = 3,
+                bubar = 3,
+                unfollow = 3,
+                unbackline = 3,
+                uncenterline = 3,
+                uncircle = 3,
+                unfourline = 3,
+                unfrontline = 3,
+
+                -- Perintah berhenti milik formasi lain.
+                unshield = 3,
+                unhorseshoes = 3,
+                unhorseshoe = 3,
+            }
+
+            local negated = {}
+
+            for _, word in ipairs(FOLLOW_WORDS) do
+                words[word] = 0
+                negated[word] = 1
+            end
+
+            return {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+                Words = words,
+                NegatedWords = negated,
+            }
+        end
+
+        ----------------------------------------------------------------
+        -- DAFTAR PERINTAH
+        ----------------------------------------------------------------
+        -- Kosakata semua perintah bot (follow, formasi, pose, sync,
+        -- agree, dll). Pesan yang dikenali di sini tidak diteruskan
+        -- sebagai chat biasa.
+        ----------------------------------------------------------------
+
+        local INTENTS = {
+
+            -- Ikuti
+            follow = {
+                Words = {
+                    ikuti = 2,
+                    ikut = 2,
+                    ikutin = 2,
+                    mengikuti = 2,
+                    follow = 2,
+                    following = 2,
+                    kejar = 2,
+
+                    bergerak = 1,
+                    gerak = 1,
+                    maju = 1,
+                    jalan = 1,
+                    berjalan = 1,
+                    ayo = 1,
+                    yuk = 1,
+                    mari = 1,
+                    move = 1,
+                    walk = 1,
+                    forward = 1,
+                    march = 1,
+
+                    satu = 1,
+                    banjar = 1,
+                    lurus = 1,
+                    tunggal = 1,
+
+                    formasi = 0,
+                    baris = 0,
+                },
+
+                Phrases = {
+                    ["satu banjar"] = 2,
+                    ["banjar tunggal"] = 2,
+                    ["baris lurus"] = 2,
+                },
+            },
+
+            -- Formasi melingkar
+            circle = {
+                Words = {
+                    formasi = 1,
+                    barisan = 1,
+
+                    melingkar = 1,
+                    lingkar = 1,
+                    lingkaran = 1,
+
+                    penuh = 0,
+                },
+
+                Phrases = {
+                    ["lingkar penuh"] = 1,
+                },
+            },
+
+            -- Formasi depan
+            frontline = {
+                Words = {
+                    frontline = 2,
+
+                    formasi = 1,
+                    barisan = 1,
+                    depan = 1,
+
+                    saf = 0,
+                    satu = 0,
+                },
+
+                Phrases = {
+                    ["saf depan"] = 2,
+                    ["satu saf"] = 2,
+                },
+            },
+
+            -- Formasi belakang
+            backline = {
+                Words = {
+                    backline = 2,
+
+                    formasi = 1,
+                    barisan = 1,
+                    belakang = 1,
+
+                    saf = 0,
+                },
+
+                Phrases = {
+                    ["saf belakang"] = 2,
+                },
+            },
+
+            -- Formasi tengah
+            centerline = {
+                Words = {
+                    centerline = 2,
+
+                    formasi = 1,
+                    barisan = 1,
+                    tengah = 1,
+
+                    saf = 0,
+                },
+
+                Phrases = {
+                    ["saf tengah"] = 2,
+                },
+            },
+
+            -- Formasi tapal kuda
+            horseshoes = {
+                Words = {
+                    formasi = 1,
+
+                    tapalkuda = 2,
+                    horseshoe = 2,
+                    horseshoes = 2,
+
+                    tapal = 0,
+                    kuda = 0,
+                    lingkaran = 0,
+                    terbuka = 0,
+                },
+
+                Phrases = {
+                    ["tapal kuda"] = 2,
+                    ["lingkaran terbuka"] = 2,
+                },
+            },
+
+            -- Formasi pengamanan / berjaga
+            shield = {
+                Words = {
+                    formasi = 1,
+                    bentuk = 1,
+                    barisan = 1,
+                    baris = 1,
+                    line = 1,
+
+                    shield = 2,
+                    pengamanan = 2,
+                    pengaman = 2,
+                    berjaga = 2,
+                    jaga = 2,
+                    jagain = 2,
+                    kawal = 2,
+                    mengawal = 2,
+                    guard = 2,
+                },
+            },
+
+            -- Formasi dua baris
+            twoline = {
+                Words = {
+                    formasi = 1,
+                    bentuk = 1,
+                    barisan = 1,
+                    baris = 1,
+                    line = 1,
+
+                    twoline = 2,
+                    two = 1,
+                    dua = 1,
+
+                    banjar = 1,
+                },
+            },
+
+            -- Formasi tiga baris
+            threeline = {
+                Words = {
+                    threeline = 2,
+
+                    three = 1,
+                    tiga = 1,
+
+                    formasi = 0,
+                    bentuk = 0,
+                    barisan = 0,
+                    baris = 0,
+                    banjar = 0,
+                    line = 0,
+                },
+
+                Phrases = {
+                    ["tiga baris"] = 2,
+                    ["baris tiga"] = 2,
+                    ["barisan tiga"] = 2,
+                    ["tiga banjar"] = 2,
+                    ["banjar tiga"] = 2,
+                    ["three line"] = 2,
+                },
+            },
+
+            -- Formasi ganda (carry)
+            carrypair = {
+                Priority = 1,
+
+                Words = {
+                    formasi = 1,
+
+                    ganda = 2,
+                },
+            },
+
+            uncarry = {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    uncarry = 3,
+                },
+            },
+
+            -- Formasi rantai
+            chain = {
+                Priority = 1,
+
+                Words = {
+                    formasi = 1,
+
+                    rantai = 2,
+                    berantai = 2,
+                },
+            },
+
+            unchain = {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    unchain = 3,
+                },
+            },
+
+            -- Sinkron dance
+            sync = {
+                Priority = 1,
+
+                Words = {
+                    sync = 2,
+                    mirror = 2,
+                    syncdance = 2,
+                    dance = 2,
+                },
+            },
+
+            unsync = {
+                Threshold = 3,
+                Priority = 2,
+                StrictRemainder = true,
+
+                Words = {
+                    unsync = 3,
+
+                    batalkan = 2,
+                    batal = 2,
+
+                    sync = 1,
+                    mirror = 1,
+                    syncdance = 1,
+                },
+            },
+
+            -- Siaga
+            standby = {
+                Words = {
+                    sedia = 2,
+                    siaga = 2,
+                    bersiap = 2,
+                },
+            },
+
+            -- Istirahat
+            rest = {
+                Words = {
+                    istirahat = 2,
+                    beristirahat = 2,
+
+                    ditempat = 0,
+                },
+            },
+
+            unrest = {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    unistirahat = 3,
+                    unrest = 3,
+                },
+            },
+
+            -- Hormat
+            salute = {
+                Words = {
+                    hormat = 2,
+                    menghormat = 2,
+                    penghormatan = 2,
+
+                    beri = 0,
+                    memberi = 0,
+                    grak = 0,
+                },
+            },
+
+            unsalute = {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    unhormat = 3,
+                },
+            },
+
+            -- Pushup
+            pushup = {
+                Words = {
+                    pushup = 2,
+
+                    mulai = 0,
+                },
+            },
+
+            unpushup = {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    unpushup = 3,
+                },
+            },
+
+            -- Situp
+            situp = {
+                Words = {
+                    situp = 2,
+
+                    mulai = 0,
+                },
+            },
+
+            unsitup = {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    unsitup = 3,
+                },
+            },
+
+            -- Pamer otot
+            flex = {
+                Words = {
+                    otot = 1,
+
+                    pamer = 0,
+                    tunjukkan = 0,
+                    tunjukan = 0,
+                    pose = 0,
+                },
+
+                Phrases = {
+                    ["pamer otot"] = 1,
+                    ["tunjukkan otot"] = 1,
+                    ["tunjukan otot"] = 1,
+                    ["pose otot"] = 1,
+                },
+            },
+
+            unflex = {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    unflex = 3,
+                },
+            },
+
+            -- Agree (mengerti / jelas / pertanyaan / pimpinan)
+            agree_mengerti = {
+                StrictRemainder = true,
+
+                Words = {
+                    mengerti = 2,
+                    apakah = 0,
+                },
+            },
+
+            agree_jelas = {
+                StrictRemainder = true,
+
+                Words = {
+                    jelas = 2,
+                },
+            },
+
+            agree_pertanyaan = {
+                StrictRemainder = true,
+
+                Words = {
+                    ada = 0,
+                    pertanyaan = 2,
+                },
+            },
+
+            agree_siap = {
+                Threshold = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    barisan = 1,
+                    pimpin = 2,
+                    pimpinan = 2,
+                    pasukan = 2,
+
+                    ambil = 0,
+                    alih = 0,
+                },
+            },
+
+            agree = {
+                StrictRemainder = true,
+
+                Words = {
+                    agree = 2,
+                },
+            },
+
+            unagree = {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    unagree = 3,
+                },
+            },
+
+            -- Siap grak / tegak grak
+            carrystop = {
+                Threshold = 2,
+                Priority = -1,
+                StrictRemainder = true,
+
+                Words = {
+                    grak = 2,
+                    tegak = 0,
+                },
+            },
+
+            -- Berhenti (menghentikan semua mode)
+            stop = makeStopIntent(),
+
+        }
+
+        -- Mengembalikan nama perintah yang cocok dengan pesan, atau nil
+        -- jika pesan bukan perintah. Message.lua hanya perlu tahu apakah
+        -- pesan itu perintah, jadi tidak ada penolakan karena ambigu:
+        -- selama ada satu perintah yang cocok, pesan tidak diteruskan.
+        local function classify(text)
+            text = tostring(text or "")
+
+            -- Pesan yang diawali simbol bukan perintah.
+            local firstCharacter = text:match("^%s*(.)")
+
+            if firstCharacter
+                and BLOCKED_PREFIXES[firstCharacter] then
+
+                return nil
+            end
+
+            -- Buang kata pengisi.
+            local content = {}
+
+            for _, token in ipairs(tokenize(text)) do
+                if not FILLERS[token.norm] then
+                    table.insert(content, token)
+                end
+            end
+
+            if #content == 0 or #content > MAX_TOKENS then
+                return nil
+            end
+
+            -- Negasi dan gabungan kata (untuk frasa).
+            local known = {}
+            local norms = {}
+            local negated = false
+
+            for index, token in ipairs(content) do
+                norms[index] = token.norm
+
+                if NEGATIONS[token.norm] then
+                    negated = true
+                    known[index] = true
+                end
+            end
+
+            local joined = " " .. table.concat(norms, " ") .. " "
+
+            -- Skor tiap perintah.
+            local scores = {}
+
+            for name, def in pairs(INTENTS) do
+                local score = 0
+                local counted = {}
+
+                for index, token in ipairs(content) do
+                    local word = resolveWord(token.norm, def.Words)
+
+                    if word then
+                        known[index] = true
+
+                        -- Kata yang diulang hanya dihitung sekali.
+                        if not counted[word] then
+                            counted[word] = true
+                            score += def.Words[word]
+                        end
+                    end
+                end
+
+                if def.Phrases then
+                    for phrase, points in pairs(def.Phrases) do
+                        if joined:find(" " .. phrase .. " ", 1, true) then
+                            score += points
+                        end
+                    end
+                end
+
+                scores[name] = score
+            end
+
+            -- "jangan <perintah>" menjadi kebalikannya.
+            if negated then
+                for name, def in pairs(INTENTS) do
+                    if def.NegatedWords then
+                        for _, token in ipairs(content) do
+                            if resolveWord(token.norm, def.NegatedWords) then
+                                scores[name] = (scores[name] or 0)
+                                    + (def.Threshold or 2)
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+
+            -- Sisa kata yang tidak dikenal (misalnya nama pemain).
+            local remainder = 0
+
+            for index, token in ipairs(content) do
+                if not known[index]
+                    and not SELF_WORDS[token.norm]
+                    and not CONNECTORS[token.norm] then
+
+                    remainder += 1
+                end
+            end
+
+            -- Ada perintah yang cocok?
+            for name, def in pairs(INTENTS) do
+                if (scores[name] or 0) >= (def.Threshold or 2)
+                    and not (def.StrictRemainder and remainder > 0) then
+
+                    return name
+                end
+            end
+
+            return nil
+        end
+
+
+        ----------------------------------------------------------------
         -- CHECK EXCLUDED CHARACTER
         ----------------------------------------------------------------
 
@@ -508,33 +1340,22 @@ return {
             -- formasi depan, formasi tengah, formasi diamond,
             -- formasi melingkar, formasi belakang.
             --
-            -- Perintah dikenali oleh parser bahasa natural
-            -- (_G.BotVars.NLP) dari Perfix.lua.
+            -- Perintah dikenali oleh parser bahasa natural milik file
+            -- ini (lihat DAFTAR PERINTAH di atas), tanpa Perfix.lua.
             ----------------------------------------------------------------
 
-            local NLP = _G.BotVars.NLP
+            local intent = classify(cleanMessage)
 
-            if NLP
-                and type(NLP.Classify) == "function" then
+            if intent then
 
-                local classifyOk, intent = pcall(
-                    NLP.Classify,
-                    cleanMessage,
-                    NLP.Intents
+                print(
+                    "[Message] Forward dilewati (perintah:",
+                    tostring(intent) .. ")",
+                    "| Sender:",
+                    sender.Name
                 )
 
-                if classifyOk and intent then
-
-                    print(
-                        "[Message] Forward dilewati (perintah:",
-                        tostring(intent) .. ")",
-                        "| Sender:",
-                        sender.Name
-                    )
-
-                    return
-
-                end
+                return
 
             end
 

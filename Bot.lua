@@ -98,7 +98,6 @@ _G.BotVars.MainWindow = Window
 --------------------------------------------------
 
 local commandFiles = {
-    "Perfix.lua",
     "Main.lua",
     "Agree.lua",
     "Backline.lua",
@@ -275,7 +274,6 @@ end
 --------------------------------------------------
 
 local executionOrder = {
-    "perfix",
     "main",
     "agree",
     "backline",
