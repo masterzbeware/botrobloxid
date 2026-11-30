@@ -67,11 +67,10 @@ return {
         --   beri salam trevkaro
         --
         -- Setelah perintah diterima, SEMUA bot (Bot 1, 2, 3, dst):
-        --   1. mengirim chat "Siap, Laksanakan" (berurutan dari Bot 1)
-        --   2. mengirim chat "Selamat, Siang semua" atau
+        --   1. mengirim chat "Selamat, Siang semua" atau
         --      "Selamat, Malam semua" sesuai waktu nyata (lihat
-        --      pengaturan waktu di bawah)
-        --   3. memainkan animasi salam
+        --      pengaturan waktu di bawah), berurutan dari Bot 1
+        --   2. memainkan animasi salam
         --
         -- Berhenti (HANYA Admin):
         --   berhenti / stop / bubar / unsalam / siap grak / tegak grak
@@ -1068,11 +1067,9 @@ return {
                 CHAT_START_DELAY
                 + ((myIndex - 1) * CHAT_SPACING)
 
-            local secondAt =
-                CHAT_START_DELAY
-                + (activeCount * CHAT_SPACING)
-                + SECOND_MESSAGE_GAP
-                + ((myIndex - 1) * CHAT_SPACING)
+            -- Pesan "Siap, Laksanakan" tidak dikirim lagi, jadi chat salam
+            -- langsung dikirim pada giliran bot ini (sama dengan firstAt).
+            local secondAt = firstAt
 
             task.spawn(function()
 
@@ -1103,7 +1100,7 @@ return {
                     return
                 end
 
-                sendChat(ACK_MESSAGE)
+                -- (pesan "Siap, Laksanakan" tidak dikirim lagi)
 
 
                 ----------------------------------------------------
