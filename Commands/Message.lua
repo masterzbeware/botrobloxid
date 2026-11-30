@@ -637,6 +637,30 @@ return {
                 },
             },
 
+            -- Beri salam (Greeting.lua)
+            greeting = {
+                Words = {
+                    salam = 1,
+
+                    beri = 0,
+                },
+
+                Phrases = {
+                    ["beri salam"] = 1,
+                },
+            },
+
+            ungreeting = {
+                Threshold = 3,
+                Priority = 1,
+                StrictRemainder = true,
+
+                Words = {
+                    unsalam = 3,
+                    ungreeting = 3,
+                },
+            },
+
             -- Pushup
             pushup = {
                 Words = {
