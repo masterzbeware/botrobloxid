@@ -115,6 +115,7 @@ local commandFiles = {
     "Pose/Flex.lua",
     "Pose/Pushup.lua",
     "Pose/Situp.lua",
+    "Pose/Greeting.lua",
     "Pose/Rest.lua",
     "Pose/Standby.lua",
 
@@ -290,6 +291,7 @@ local executionOrder = {
     "flex",
     "pushup",
     "situp",
+    "greeting",
     "standby",
     "sync",
     "carry",
