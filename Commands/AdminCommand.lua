@@ -17,7 +17,9 @@
 --   Setelah dialihkan (_G.BotVars.AdminHandover = true), Admin utama
 --   dari Admin.lua tidak bisa memberi perintah lagi ke modul yang
 --   mengikuti pengalihan (Message, Backline, Carry, Centerline,
---   Chain, Circle). Hanya admin
+--   Chain, Circle, Frontline, Horseshoes, Shield, Threeline,
+--   Twoline, Sync, Flex, Greeting, Pushup, Rest, Salute, Situp,
+--   Standby). Hanya admin
 --   tambahan dari AdminCommand.lua yang bisa. Admin utama tetap bisa
 --   memakai perintah AdminCommand.lua (tambah/hapus admin, kembalikan
 --   kendali). Pengalihan ditolak jika belum ada admin tambahan.

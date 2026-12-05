@@ -880,6 +880,23 @@ return {
                 vars.CommandTarget == sender
 
             --------------------------------------------------
+            -- SETELAH BOT DIALIHKAN KE AdminCommand.lua
+            --
+            -- Admin utama (Admin.lua) tidak boleh memberi perintah
+            -- lagi. Hanya admin tambahan dari AdminCommand.lua yang
+            -- bisa.
+            --------------------------------------------------
+
+            if vars.AdminHandover
+                and Admin.AllowedUsers
+                and Admin.AllowedUsers[sender.UserId] == true then
+
+                senderIsAdmin = false
+                isCommandTarget = false
+
+            end
+
+            --------------------------------------------------
             -- ANALISA PESAN (BAHASA NATURAL)
             --------------------------------------------------
 
