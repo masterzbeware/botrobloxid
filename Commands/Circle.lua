@@ -1180,6 +1180,22 @@ local botOrder = {
                 vars.CommandTarget
 
             --------------------------------------------------
+            -- SETELAH BOT DIALIHKAN KE AdminCommand.lua
+            --
+            -- Admin utama (Admin.lua) tidak boleh memberi perintah lagi.
+            -- Hanya admin tambahan dari AdminCommand.lua yang bisa.
+            --------------------------------------------------
+
+            if vars.AdminHandover == true
+                and Admin.AllowedUsers ~= nil
+                and Admin.AllowedUsers[sender.UserId] == true then
+
+                isAdmin = false
+                commandTarget = nil
+
+            end
+
+            --------------------------------------------------
             -- STOP (berhenti / stop / bubar / uncircle)
             --------------------------------------------------
 

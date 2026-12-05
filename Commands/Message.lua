@@ -788,6 +788,80 @@ return {
                 },
             },
 
+            -- AdminCommand.lua: tambah / hapus admin, alihkan / kembalikan
+            -- kendali. Dikenali supaya tidak diteruskan sebagai chat biasa.
+            addadmin = {
+                Threshold = 3,
+
+                Words = {
+                    addadmin = 3,
+                    tambahadmin = 3,
+                    tambahkanadmin = 3,
+
+                    add = 1,
+                    tambah = 1,
+                    tambahkan = 1,
+                },
+
+                Phrases = {
+                    ["add admin"] = 2,
+                    ["tambah admin"] = 2,
+                    ["tambahkan admin"] = 2,
+                },
+            },
+
+            removeadmin = {
+                Threshold = 3,
+
+                Words = {
+                    removeadmin = 3,
+                    hapusadmin = 3,
+                    unadmin = 3,
+
+                    remove = 1,
+                    hapus = 1,
+                    copot = 1,
+                    cabut = 1,
+                },
+
+                Phrases = {
+                    ["remove admin"] = 2,
+                    ["hapus admin"] = 2,
+                    ["copot admin"] = 2,
+                    ["cabut admin"] = 2,
+                },
+            },
+
+            handover = {
+                Threshold = 3,
+
+                Words = {
+                    alihkan = 3,
+                    serahkan = 3,
+                    pengalihan = 3,
+
+                    kendali = 0,
+                    kontrol = 0,
+                    admincommand = 0,
+                },
+            },
+
+            takeback = {
+                Threshold = 3,
+
+                Words = {
+                    kembalikan = 3,
+
+                    kendali = 0,
+                    kontrol = 0,
+                },
+
+                Phrases = {
+                    ["ambil kendali"] = 3,
+                    ["ambil kontrol"] = 3,
+                },
+            },
+
             -- Siap grak / tegak grak
             carrystop = {
                 Threshold = 2,
@@ -1140,6 +1214,24 @@ return {
                     _G.BotVars.CommandTarget
                     == sender
                 )
+
+
+            ----------------------------------------------------------------
+            -- SETELAH BOT DIALIHKAN KE AdminCommand.lua
+            --
+            -- Admin utama (Admin.lua) tidak boleh memberi perintah lagi,
+            -- dan chat-nya tidak diteruskan. Hanya admin tambahan dari
+            -- AdminCommand.lua yang bisa.
+            ----------------------------------------------------------------
+
+            if _G.BotVars.AdminHandover
+                and Admin.AllowedUsers
+                and Admin.AllowedUsers[sender.UserId] == true then
+
+                isAdmin = false
+                isCommandTarget = false
+
+            end
 
 
             ----------------------------------------------------------------

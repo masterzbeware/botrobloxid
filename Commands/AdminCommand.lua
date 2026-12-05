@@ -11,6 +11,19 @@
 -- stop
 --
 -- Admin utama tetap ditentukan oleh Admin.lua.
+--
+-- Alihkan kendali (HANYA Admin utama):
+--   alihkan kendali / serahkan kendali
+--   Setelah dialihkan (_G.BotVars.AdminHandover = true), Admin utama
+--   dari Admin.lua tidak bisa memberi perintah lagi ke modul yang
+--   mengikuti pengalihan (Message, Backline, Carry, Centerline,
+--   Chain, Circle). Hanya admin
+--   tambahan dari AdminCommand.lua yang bisa. Admin utama tetap bisa
+--   memakai perintah AdminCommand.lua (tambah/hapus admin, kembalikan
+--   kendali). Pengalihan ditolak jika belum ada admin tambahan.
+--
+-- Kembalikan kendali (HANYA Admin utama):
+--   kembalikan kendali / ambil kendali
 
 return {
     Execute = function()
@@ -32,6 +45,12 @@ return {
         -- UserId = true
         _G.BotVars.AdditionalAdmins =
             _G.BotVars.AdditionalAdmins or {}
+
+        -- True = bot sudah dialihkan ke AdminCommand.lua: Admin utama
+        -- dari Admin.lua tidak bisa memberi perintah, hanya admin tambahan.
+        if _G.BotVars.AdminHandover == nil then
+            _G.BotVars.AdminHandover = false
+        end
 
         --------------------------------------------------
         -- NATURAL LANGUAGE (TANPA PREFIX)
@@ -287,6 +306,40 @@ return {
                     ["hapus admin"] = 2,
                     ["copot admin"] = 2,
                     ["cabut admin"] = 2,
+                },
+            },
+
+            -- Alihkan kendali ke admin tambahan (AdminCommand.lua).
+            handover = {
+                Threshold = 3,
+
+                Words = {
+                    alihkan = 3,
+                    serahkan = 3,
+                    pengalihan = 3,
+
+                    -- Kata pendamping (bernilai 0).
+                    kendali = 0,
+                    kontrol = 0,
+                    admincommand = 0,
+                },
+            },
+
+            -- Kembalikan kendali ke Admin utama (Admin.lua).
+            takeback = {
+                Threshold = 3,
+
+                Words = {
+                    kembalikan = 3,
+
+                    -- Kata pendamping (bernilai 0).
+                    kendali = 0,
+                    kontrol = 0,
+                },
+
+                Phrases = {
+                    ["ambil kendali"] = 3,
+                    ["ambil kontrol"] = 3,
                 },
             },
 
@@ -623,6 +676,70 @@ return {
 
             local intent, args = classify(message)
 
+            --------------------------------------------------
+            -- ALIHKAN / KEMBALIKAN KENDALI
+            --
+            -- HANYA ADMIN UTAMA (sudah dicek di atas).
+            --------------------------------------------------
+
+            if intent == "handover"
+                or intent == "takeback" then
+
+                local function sendOnce(text)
+
+                    local now = os.clock()
+
+                    if now - (_G.AdminCommandChatAt or -10) >= 1 then
+
+                        _G.AdminCommandChatAt = now
+
+                        sendChat(text)
+
+                    end
+
+                end
+
+                if intent == "handover" then
+
+                    if next(_G.BotVars.AdditionalAdmins) == nil then
+
+                        sendOnce(
+                            "Belum ada admin tambahan. "
+                            .. "Tambahkan admin dulu."
+                        )
+
+                        return
+
+                    end
+
+                    _G.BotVars.AdminHandover = true
+
+                    sendOnce(
+                        "Kendali dialihkan ke admin tambahan."
+                    )
+
+                    print(
+                        "[AdminCommand] Kendali dialihkan ke admin tambahan."
+                    )
+
+                else
+
+                    _G.BotVars.AdminHandover = false
+
+                    sendOnce(
+                        "Kendali dikembalikan ke admin utama."
+                    )
+
+                    print(
+                        "[AdminCommand] Kendali dikembalikan ke admin utama."
+                    )
+
+                end
+
+                return
+
+            end
+
             if intent ~= "addadmin"
                 and intent ~= "removeadmin" then
 
@@ -740,6 +857,20 @@ return {
                 _G.BotVars.AdditionalAdmins[
                     target.UserId
                 ] = nil
+
+                -- Tidak ada admin tambahan lagi: pengalihan dibatalkan
+                -- supaya tidak ada yang terkunci dari perintah bot.
+                if next(_G.BotVars.AdditionalAdmins) == nil
+                    and _G.BotVars.AdminHandover then
+
+                    _G.BotVars.AdminHandover = false
+
+                    sendChat(
+                        "Tidak ada admin tambahan. "
+                        .. "Kendali dikembalikan ke admin utama."
+                    )
+
+                end
 
                 sendChat(
                     target.Name

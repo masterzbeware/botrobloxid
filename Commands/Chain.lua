@@ -1024,9 +1024,24 @@ return {
         --------------------------------------------------
         -- ADMIN CHECK
         --------------------------------------------------
+        -- Setelah bot dialihkan ke AdminCommand.lua
+        -- (vars.AdminHandover = true), Admin utama dari Admin.lua tidak
+        -- boleh memberi perintah lagi. Hanya admin tambahan dari
+        -- AdminCommand.lua yang bisa.
+        --------------------------------------------------
+
+        local function isLockedOut(sender)
+            return vars.AdminHandover == true
+                and Admin.AllowedUsers ~= nil
+                and Admin.AllowedUsers[sender.UserId] == true
+        end
 
         local function isAdmin(sender)
             if not sender then
+                return false
+            end
+
+            if isLockedOut(sender) then
                 return false
             end
 
@@ -1073,6 +1088,7 @@ return {
             -- memulai formasi, walau bukan Admin.
             local isCommandTarget =
                 vars.CommandTarget == sender
+                and not isLockedOut(sender)
 
             -- Admin tambahan dari AdminCommand.lua. Dicek langsung supaya
             -- tetap dikenali walaupun Admin.lua yang dimuat tidak
