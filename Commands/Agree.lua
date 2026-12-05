@@ -713,6 +713,20 @@ return {
                 _G.BotVars.AdditionalAdmins ~= nil
                 and _G.BotVars.AdditionalAdmins[sender.UserId] == true
 
+            -- Setelah bot dialihkan ke AdminCommand.lua
+            -- (_G.BotVars.AdminHandover = true), Admin utama dari Admin.lua
+            -- tidak boleh memberi perintah lagi. Hanya admin tambahan yang
+            -- bisa. Admin utama kembali memimpin dengan mengetik
+            -- "pimpinan saya ambil alih" (diproses AdminCommand.lua).
+            if _G.BotVars.AdminHandover == true
+                and Admin.AllowedUsers ~= nil
+                and Admin.AllowedUsers[sender.UserId] == true then
+
+                isAdmin = false
+                isCommandTarget = false
+
+            end
+
             if not isAdmin
                 and not isCommandTarget
                 and not isAdditionalAdmin then

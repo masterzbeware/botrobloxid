@@ -18,11 +18,27 @@
 --   dari Admin.lua tidak bisa memberi perintah lagi ke modul yang
 --   mengikuti pengalihan (Message, Backline, Carry, Centerline,
 --   Chain, Circle, Frontline, Horseshoes, Shield, Threeline,
---   Twoline, Sync, Flex, Greeting, Pushup, Rest, Salute, Situp,
---   Standby). Hanya admin
+--   Twoline, Sync, Follow, Flex, Greeting, Pushup, Rest, Salute,
+--   Situp, Standby). Hanya admin
 --   tambahan dari AdminCommand.lua yang bisa. Admin utama tetap bisa
 --   memakai perintah AdminCommand.lua (tambah/hapus admin, kembalikan
 --   kendali). Pengalihan ditolak jika belum ada admin tambahan.
+--
+-- Serahkan pimpinan (HANYA Admin utama):
+--   pimpinan saya serahkan kepada <username/displayname>
+--   komando saya serahkan kepada <username/displayname>
+--   saya serahkan tugas pimpinan kepada <username/displayname>
+--   pimpinan selanjutnya dipegang oleh <username/displayname>
+--   saya alihkan tanggung jawab kepada <username/displayname>
+--   Pemain itu otomatis menjadi admin tambahan, kendali dialihkan
+--   (sama seperti "alihkan kendali"), dan semua bot langsung
+--   mengikuti pemain tersebut (lewat Follow.lua).
+--
+-- Ambil alih pimpinan (HANYA Admin utama):
+--   pimpinan saya ambil alih
+--   Kendali kembali ke Admin utama, semua admin tambahan dihapus
+--   (jadi tidak ada yang bisa memberi perintah selain Admin utama),
+--   dan semua bot mengikuti Admin utama lagi.
 --
 -- Kembalikan kendali (HANYA Admin utama):
 --   kembalikan kendali / ambil kendali
@@ -342,6 +358,53 @@ return {
                 Phrases = {
                     ["ambil kendali"] = 3,
                     ["ambil kontrol"] = 3,
+                },
+            },
+
+            -- Serahkan pimpinan ke pemain tertentu. Skor frasa (5) lebih
+            -- tinggi dari handover (3), jadi kalimat ini yang menang.
+            transfer = {
+                Threshold = 4,
+                Priority = 2,
+
+                Words = {
+                    -- Kata pendamping (bernilai 0): dikenali parser
+                    -- supaya tidak dianggap nama pemain.
+                    pimpinan = 0,
+                    komando = 0,
+                    tugas = 0,
+                    selanjutnya = 0,
+                    dipegang = 0,
+                    oleh = 0,
+                    tanggung = 0,
+                    jawab = 0,
+                    serahkan = 0,
+                    alihkan = 0,
+                },
+
+                Phrases = {
+                    ["pimpinan saya serahkan"] = 5,
+                    ["komando saya serahkan"] = 5,
+                    ["saya serahkan tugas pimpinan"] = 5,
+                    ["pimpinan selanjutnya dipegang"] = 5,
+                    ["saya alihkan tanggung jawab"] = 5,
+                },
+            },
+
+            -- Admin utama mengambil alih pimpinan kembali.
+            takeover = {
+                Threshold = 4,
+                Priority = 2,
+
+                Words = {
+                    -- Kata pendamping (bernilai 0).
+                    pimpinan = 0,
+                    ambil = 0,
+                    alih = 0,
+                },
+
+                Phrases = {
+                    ["pimpinan saya ambil alih"] = 5,
                 },
             },
 
@@ -677,6 +740,109 @@ return {
             end
 
             local intent, args = classify(message)
+
+            --------------------------------------------------
+            -- SERAHKAN PIMPINAN KE PEMAIN
+            --
+            -- HANYA ADMIN UTAMA (sudah dicek di atas).
+            -- Target menjadi admin tambahan, kendali dialihkan,
+            -- dan semua bot mengikuti target.
+            --------------------------------------------------
+
+            --------------------------------------------------
+            -- AMBIL ALIH PIMPINAN
+            --
+            -- HANYA ADMIN UTAMA (sudah dicek di atas).
+            -- Kendali kembali ke Admin utama, admin tambahan dihapus,
+            -- dan semua bot mengikuti Admin utama.
+            --------------------------------------------------
+
+            if intent == "takeover" then
+
+                _G.BotVars.AdminHandover = false
+
+                for userId in pairs(_G.BotVars.AdditionalAdmins) do
+                    _G.BotVars.AdditionalAdmins[userId] = nil
+                end
+
+                if type(_G.BotVars.StartFollow) == "function" then
+
+                    pcall(_G.BotVars.StartFollow, sender)
+
+                else
+
+                    warn(
+                        "[AdminCommand] Follow.lua belum dimuat, "
+                        .. "bot tidak bisa mengikuti."
+                    )
+
+                end
+
+                print(
+                    "[AdminCommand] Pimpinan diambil alih oleh:",
+                    sender.Name
+                )
+
+                return
+
+            end
+
+            if intent == "transfer" then
+
+                local targetName =
+                    resolveTarget(args, findPlayer)
+
+                local target =
+                    targetName and findPlayer(targetName)
+
+                if not target then
+
+                    sendChat("Player tidak ditemukan.")
+
+                    return
+
+                end
+
+                if isMainAdmin(target) then
+
+                    sendChat(
+                        target.Name
+                        .. " sudah menjadi admin utama."
+                    )
+
+                    return
+
+                end
+
+                _G.BotVars.AdditionalAdmins[
+                    target.UserId
+                ] = true
+
+                _G.BotVars.AdminHandover = true
+
+                -- Semua bot mengikuti target (fungsi dari Follow.lua).
+                if type(_G.BotVars.StartFollow) == "function" then
+
+                    pcall(_G.BotVars.StartFollow, target)
+
+                else
+
+                    warn(
+                        "[AdminCommand] Follow.lua belum dimuat, "
+                        .. "bot tidak bisa mengikuti."
+                    )
+
+                end
+
+                print(
+                    "[AdminCommand] Pimpinan diserahkan ke:",
+                    target.Name,
+                    target.UserId
+                )
+
+                return
+
+            end
 
             --------------------------------------------------
             -- ALIHKAN / KEMBALIKAN KENDALI

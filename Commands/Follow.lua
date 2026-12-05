@@ -1189,6 +1189,26 @@ local botOrder = {
         -- COMMAND HANDLER
         ----------------------------------------------------------------
 
+        ----------------------------------------------------------------
+        -- DIPANGGIL DARI AdminCommand.lua
+        --
+        -- Saat Admin utama menyerahkan pimpinan ("pimpinan saya serahkan
+        -- kepada <nama>", dst), AdminCommand.lua memanggil fungsi ini
+        -- supaya semua bot langsung mengikuti pemain tersebut.
+        ----------------------------------------------------------------
+
+        _G.BotVars.StartFollow = function(player)
+
+            if not player or player == LocalPlayer then
+                return
+            end
+
+            _G.BotVars.CommandTarget = player
+
+            startFollow(player)
+
+        end
+
         local function handleCommand(
             message,
             sender
@@ -1237,6 +1257,22 @@ local botOrder = {
                     _G.BotVars.CommandTarget
                     == sender
                 )
+
+            ------------------------------------------------------------
+            -- SETELAH BOT DIALIHKAN KE AdminCommand.lua
+            --
+            -- Admin utama (Admin.lua) tidak boleh memberi perintah lagi.
+            -- Hanya admin tambahan dari AdminCommand.lua yang bisa.
+            ------------------------------------------------------------
+
+            if _G.BotVars.AdminHandover
+                and Admin.AllowedUsers
+                and Admin.AllowedUsers[sender.UserId] == true then
+
+                isAdmin = false
+                isCommandTarget = false
+
+            end
 
             ------------------------------------------------------------
             -- ANALISA PESAN (BAHASA NATURAL)
