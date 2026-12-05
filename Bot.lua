@@ -107,6 +107,7 @@ local commandFiles = {
 
     "Circle.lua",
     "Follow.lua",
+    "AdminCommand.lua",
     "Frontline.lua",
     
 
@@ -285,6 +286,7 @@ local executionOrder = {
 
     "circle",
     "follow",
+    "admincommand",
 
     "rest",
     "salute",
