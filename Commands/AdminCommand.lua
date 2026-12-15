@@ -772,7 +772,19 @@ return {
                 -- setelah target mengetik "ikuti saya" (Follow.lua).
                 _G.BotVars.CommandTarget = sender
 
-                sendChat("Siap, pimpinan diambil alih.")
+                -- Kirim konfirmasi hanya sekali per perintah, walaupun
+                -- pesan yang sama terproses lebih dari sekali
+                -- (OnIncomingMessage dan Chatted).
+                local takeoverChatNow = os.clock()
+
+                if takeoverChatNow
+                    - (_G.AdminCommandChatAt or -10) >= 1 then
+
+                    _G.AdminCommandChatAt = takeoverChatNow
+
+                    sendChat("Siap menerima perintah")
+
+                end
 
                 print(
                     "[AdminCommand] Pimpinan diambil alih oleh:",

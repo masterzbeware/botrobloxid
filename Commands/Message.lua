@@ -788,6 +788,49 @@ return {
                 },
             },
 
+            -- Serahkan pimpinan ke pemain tertentu (AdminCommand.lua).
+            transfer = {
+                Threshold = 4,
+                Priority = 2,
+
+                Words = {
+                    pimpinan = 0,
+                    komando = 0,
+                    tugas = 0,
+                    selanjutnya = 0,
+                    dipegang = 0,
+                    oleh = 0,
+                    tanggung = 0,
+                    jawab = 0,
+                    serahkan = 0,
+                    alihkan = 0,
+                },
+
+                Phrases = {
+                    ["pimpinan saya serahkan"] = 5,
+                    ["komando saya serahkan"] = 5,
+                    ["saya serahkan tugas pimpinan"] = 5,
+                    ["pimpinan selanjutnya dipegang"] = 5,
+                    ["saya alihkan tanggung jawab"] = 5,
+                },
+            },
+
+            -- Ambil alih pimpinan (AdminCommand.lua).
+            takeover = {
+                Threshold = 4,
+                Priority = 2,
+
+                Words = {
+                    pimpinan = 0,
+                    ambil = 0,
+                    alih = 0,
+                },
+
+                Phrases = {
+                    ["pimpinan saya ambil alih"] = 5,
+                },
+            },
+
             -- AdminCommand.lua: tambah / hapus admin, alihkan / kembalikan
             -- kendali. Dikenali supaya tidak diteruskan sebagai chat biasa.
             addadmin = {
@@ -1559,6 +1602,41 @@ return {
                     return
 
                 end
+
+            end
+
+
+            ----------------------------------------------------------------
+            -- JANGAN FORWARD PERINTAH AMBIL ALIH PIMPINAN
+            --
+            -- "pimpinan saya ambil alih" ditangani AdminCommand.lua
+            -- (bot membalas "Siap menerima perintah"). Pesan ini tidak
+            -- boleh ikut diteruskan sebagai chat biasa, sehingga semua
+            -- bot tidak mengulang kalimat Admin.
+            --
+            -- Cukup memuat kata pimpinan + ambil + alih, jadi urutan
+            -- kata atau kata pengisi (tolong, dong, dll) tidak masalah.
+            ----------------------------------------------------------------
+
+            local takeoverWords = {}
+
+            for word in normalized:gmatch("%S+") do
+
+                takeoverWords[word] = true
+
+            end
+
+            if takeoverWords.pimpinan
+                and takeoverWords.ambil
+                and takeoverWords.alih then
+
+                print(
+                    "[Message] Forward dilewati (ambil alih pimpinan)",
+                    "| Sender:",
+                    sender.Name
+                )
+
+                return
 
             end
 
