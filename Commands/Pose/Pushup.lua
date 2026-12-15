@@ -1535,6 +1535,10 @@ return {
 
         local connectedPlayers = {}
 
+        -- True jika chat modern (RBXGeneral) dipakai, supaya jalur
+        -- Chatted tidak memproses pesan yang sama lagi.
+        local textChatConnected = false
+
 
         local function connectPlayerChat(player)
 
@@ -1547,10 +1551,14 @@ return {
             player.Chatted:Connect(
                 function(message)
 
-                    handleCommand(
-                        message,
-                        player
-                    )
+                    if not textChatConnected then
+
+                        handleCommand(
+                            message,
+                            player
+                        )
+
+                    end
 
                 end
             )
@@ -1567,6 +1575,50 @@ return {
         ) do
 
             connectPlayerChat(player)
+
+        end
+
+
+        ----------------------------------------------------------------
+        -- TEXT CHAT (RBXGeneral)
+        ----------------------------------------------------------------
+
+        if TextChatService
+            and TextChatService.TextChannels then
+
+            local channel =
+                TextChatService.TextChannels:FindFirstChild(
+                    "RBXGeneral"
+                )
+
+            if channel then
+
+                textChatConnected = true
+
+                channel.MessageReceived:Connect(
+                    function(textMessage)
+
+                        local userId =
+                            textMessage.TextSource
+                            and textMessage.TextSource.UserId
+
+                        local sender =
+                            userId
+                            and Players:GetPlayerByUserId(userId)
+
+                        if sender then
+
+                            handleCommand(
+                                textMessage.Text,
+                                sender
+                            )
+
+                        end
+
+                    end
+                )
+
+            end
 
         end
 
