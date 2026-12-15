@@ -749,6 +749,31 @@ return {
 
             -- Barisan / pimpin / pimpinan (termasuk "... saya ambil alih").
             if intent == "agree_siap" then
+
+                -- "pimpinan saya ambil alih" dari Admin utama sudah dijawab
+                -- AdminCommand.lua ("Siap menerima perintah"), jadi di sini
+                -- tidak dijawab lagi supaya chat tidak terkirim dua kali.
+                -- Pemain lain (CommandTarget / admin tambahan) tetap
+                -- dijawab oleh Agree.lua.
+                if Admin.AllowedUsers ~= nil
+                    and Admin.AllowedUsers[sender.UserId] == true then
+
+                    local calledWords = {}
+
+                    for _, token in ipairs(tokenize(message)) do
+                        calledWords[token.norm] = true
+                    end
+
+                    if calledWords.pimpinan
+                        and calledWords.ambil
+                        and calledWords.alih then
+
+                        return
+
+                    end
+
+                end
+
                 sendChat(READY_RESPONSE)
                 return
             end
