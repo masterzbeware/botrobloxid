@@ -38,7 +38,9 @@
 --   pimpinan saya ambil alih
 --   Kendali kembali ke Admin utama, semua admin tambahan dihapus
 --   (jadi tidak ada yang bisa memberi perintah selain Admin utama),
---   dan semua bot mengikuti Admin utama lagi.
+--   dan Admin utama menjadi target. Bot TIDAK langsung mengikuti:
+--   bot hanya mengirim chat, lalu mengikuti Admin utama setelah
+--   Admin utama mengetik "ikuti saya".
 --
 -- Kembalikan kendali (HANYA Admin utama):
 --   kembalikan kendali / ambil kendali
@@ -765,18 +767,12 @@ return {
                     _G.BotVars.AdditionalAdmins[userId] = nil
                 end
 
-                if type(_G.BotVars.StartFollow) == "function" then
+                -- Bot TIDAK langsung mengikuti. Admin utama dijadikan
+                -- target, bot hanya mengirim chat, lalu baru mengikuti
+                -- setelah target mengetik "ikuti saya" (Follow.lua).
+                _G.BotVars.CommandTarget = sender
 
-                    pcall(_G.BotVars.StartFollow, sender)
-
-                else
-
-                    warn(
-                        "[AdminCommand] Follow.lua belum dimuat, "
-                        .. "bot tidak bisa mengikuti."
-                    )
-
-                end
+                sendChat("Siap, pimpinan diambil alih.")
 
                 print(
                     "[AdminCommand] Pimpinan diambil alih oleh:",
