@@ -1069,6 +1069,12 @@ return {
         -- TEXT CHAT
         --------------------------------------------------
 
+        -- True jika chat modern (RBXGeneral) dipakai, supaya jalur
+        -- Chatted di bawah tidak memproses pesan yang sama lagi
+        -- (kalau tidak, setiap perintah diproses dua kali dan
+        -- setiap sendChat terkirim dobel).
+        local textChatConnected = false
+
         if TextChatService
             and TextChatService.TextChannels then
 
@@ -1078,6 +1084,8 @@ return {
                 )
 
             if channel then
+
+                textChatConnected = true
 
                 channel.OnIncomingMessage =
                     function(message)
@@ -1116,10 +1124,14 @@ return {
             player.Chatted:Connect(
                 function(message)
 
-                    handleCommand(
-                        message,
-                        player
-                    )
+                    if not textChatConnected then
+
+                        handleCommand(
+                            message,
+                            player
+                        )
+
+                    end
 
                 end
             )
