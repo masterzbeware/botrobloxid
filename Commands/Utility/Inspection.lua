@@ -2,7 +2,13 @@
 -- Pemeriksaan kerapian saat formasi "Backline" (Backline.lua) aktif.
 --
 -- Perintah (Admin atau CommandTarget):
---   tegak grak
+--   periksa kerapian / periksa kerapian mulai / cek kerapian /
+--   check kerapian / periksa perlengkapan / cek perlengkapan /
+--   check perlengkapan
+--
+-- Urutan: "formasi belakang" (Backline.lua) -> "tegak grak" ->
+-- "periksa kerapian mulai". "tegak grak" hanya aba-aba dan tidak
+-- memulai pemeriksaan; pemeriksaan baru mulai oleh perintah di atas.
 --
 -- B1 (bot pertama di botOrder) menjadi pemeriksa. Dari barisannya B1 maju
 -- ke jalur di depan barisan, lalu berhenti di depan B2:
@@ -83,8 +89,16 @@ return {
 
         }
 
+        -- Tanda baca dan huruf besar diabaikan, jadi "Cek, kerapian"
+        -- sama dengan "cek kerapian".
         local COMMANDS = {
-            ["tegak grak"] = true,
+            ["periksa kerapian mulai"] = true,
+            ["periksa kerapian"] = true,
+            ["cek kerapian"] = true,
+            ["check kerapian"] = true,
+            ["periksa perlengkapan"] = true,
+            ["cek perlengkapan"] = true,
+            ["check perlengkapan"] = true,
         }
 
         --------------------------------------------------
