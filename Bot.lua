@@ -98,17 +98,17 @@ _G.BotVars.MainWindow = Window
 --------------------------------------------------
 
 local commandFiles = {
-    "Main.lua",
-    "Agree.lua",
-    "Backline.lua",
+    "Utility/Main.lua",
+    "Utility/Agree.lua",
+    "Formation/Backline.lua",
 
     -- Dance subfolder
     "Dance/MyDawgDance.lua",
 
-    "Circle.lua",
-    "Follow.lua",
+    "Formation/Circle.lua",
+    "Movement/Follow.lua",
     "AdminCommand.lua",
-    "Frontline.lua",
+    "Formation/Frontline.lua",
     
 
     -- Pose subfolder
@@ -120,17 +120,17 @@ local commandFiles = {
     "Pose/Rest.lua",
     "Pose/Standby.lua",
 
-    "Sync.lua",
+    "Utility/Sync.lua",
 
-    "Carry.lua",
-    "Chain.lua",
-    "Horseshoes.lua",
-    "Centerline.lua",
-    "Shield.lua",
-    "Twoline.lua",
-    "Threeline.lua",
+    "Movement/Carry.lua",
+    "Movement/Chain.lua",
+    "Formation/Horseshoes.lua",
+    "Formation/Centerline.lua",
+    "Formation/Shield.lua",
+    "Formation/Twoline.lua",
+    "Formation/Threeline.lua",
     "Diamond.lua",
-    "Message.lua"
+    "Utility/Message.lua"
 }
 
 --------------------------------------------------
