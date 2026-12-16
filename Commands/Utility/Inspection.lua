@@ -19,7 +19,8 @@
 -- Lalu lanjut ke B3, B4, dan seterusnya. Setelah bot terakhir selesai,
 -- B1 kembali ke posisinya di barisan Backline.
 --
--- Bot lain tetap diam di barisan Backline.
+-- Selama pemeriksaan, bot lain berhenti mengikuti target dan diam di
+-- posisinya. Setelah selesai, semua bot kembali ke barisan Backline.
 
 return {
     Execute = function()
@@ -66,6 +67,9 @@ return {
         local ANIMATION_FALLBACK = 5 -- lama tunggu jika panjang animasi tidak terbaca
         local ANIMATION_MAX = 30     -- batas tunggu animasi (detik)
 
+        local FREEZE_TIMEOUT = 300   -- batas bot lain menunggu pemeriksaan selesai (detik)
+        local FINISH_DELAY = 1.5     -- jeda sebelum bot lain kembali mengikuti target (detik)
+
         -- Posisi barisan Backline (samakan dengan Backline.lua).
         local BACKLINE_DISTANCE = 6
         local BACKLINE_SPACING = 6
@@ -109,6 +113,7 @@ return {
         local running = false
         local currentTarget = nil
         local holdConnection = nil
+        local inspectedCount = 0
 
         local function getRoot(player)
             local character = player and player.Character
@@ -408,16 +413,13 @@ return {
             return true
         end
 
-        local function inspectBot(humanoid, root, player, myGeneration)
+        local function inspectBot(humanoid, root, player, myGeneration, forward)
             local botRoot = getRoot(player)
-            local targetRoot = getRoot(currentTarget)
 
-            if not botRoot or not targetRoot then
+            if not botRoot then
                 -- Bot ini tidak ada / belum siap: lewati.
                 return true
             end
-
-            local forward = targetRoot.CFrame.LookVector
 
             local lanePoint = botRoot.Position + forward * LANE_FORWARD
             local spotPoint = botRoot.Position + forward * INSPECT_FORWARD
@@ -490,8 +492,9 @@ return {
 
             end
 
-            -- Hanya B1 yang berjalan memeriksa; bot lain diam.
-            if #bots < 2 or bots[1] ~= LocalPlayer then
+            local myIndex = table.find(bots, LocalPlayer)
+
+            if #bots < 2 or not myIndex then
                 return
             end
 
@@ -501,7 +504,52 @@ return {
 
             running = true
             currentTarget = target
+            inspectedCount = 0
 
+            -- Bot selain B1: berhenti mengikuti target dan diam di
+            -- posisinya sampai pemeriksaan selesai.
+            if myIndex ~= 1 then
+
+                task.spawn(function()
+
+                    if vars.ModeControllers.backline then
+                        pcall(vars.ModeControllers.backline)
+                    end
+
+                    stopHold()
+
+                    local startTime = os.clock()
+
+                    while isValid(myGeneration)
+                        and inspectedCount < #bots - 1
+                        and os.clock() - startTime < FREEZE_TIMEOUT do
+
+                        task.wait(0.2)
+                    end
+
+                    if isValid(myGeneration) then
+                        task.wait(FINISH_DELAY)
+                    end
+
+                    -- Kembali mengikuti target (formasi Backline).
+                    if vars.ActiveMode == "backline"
+                        and vars.CommandTarget == target
+                        and myGeneration == generation then
+
+                        holdBackline(target)
+
+                    end
+
+                    if myGeneration == generation then
+                        running = false
+                    end
+
+                end)
+
+                return
+            end
+
+            -- B1: pemeriksa.
             task.spawn(function()
 
                 local humanoid = getHumanoid()
@@ -551,7 +599,8 @@ return {
                             humanoid,
                             root,
                             bots[index],
-                            myGeneration
+                            myGeneration,
+                            forward
                         ) then
                             completed = false
                             break
@@ -564,16 +613,12 @@ return {
                 -- Kembali ke jalur di atas posisi sendiri.
                 if completed then
 
-                    local currentRoot = getRoot(target)
-
-                    if currentRoot then
-                        walkTo(
-                            humanoid,
-                            root,
-                            home + currentRoot.CFrame.LookVector * LANE_FORWARD,
-                            myGeneration
-                        )
-                    end
+                    walkTo(
+                        humanoid,
+                        root,
+                        home + forward * LANE_FORWARD,
+                        myGeneration
+                    )
 
                 end
 
@@ -601,6 +646,15 @@ return {
 
         local function handleMessage(message, sender)
             if type(message) ~= "string" or not sender then
+                return
+            end
+
+            -- Laporan dari pemeriksa: hitung bot yang sudah selesai diperiksa.
+            if running
+                and table.find(botOrder, tostring(sender.UserId))
+                and message:lower():find("lengkap dan rapi", 1, true) then
+
+                inspectedCount = inspectedCount + 1
                 return
             end
 
