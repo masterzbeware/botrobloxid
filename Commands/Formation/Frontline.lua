@@ -1061,6 +1061,14 @@ local botOrder = {
         end
 
         ----------------------------------------------------------------
+        -- DIPANGGIL DARI Absen.lua
+        --
+        -- Menyambung kembali formasi frontline setelah giliran absen.
+        ----------------------------------------------------------------
+
+        _G.BotVars.StartFrontline = startFrontline
+
+        ----------------------------------------------------------------
         -- COMMAND HANDLER
         ----------------------------------------------------------------
 

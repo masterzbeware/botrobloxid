@@ -1,5 +1,6 @@
 -- Absen.lua
--- Absen bergiliran saat mode "ikuti saya" (Follow.lua) aktif.
+-- Absen bergiliran saat mode "ikuti saya" (Follow.lua) atau
+-- "formasi tengah" (Frontline.lua) aktif.
 --
 -- Perintah (Admin atau CommandTarget):
 --   absen / absen mulai / hitung mulai / berhitung / mulai berhitung
@@ -7,6 +8,10 @@
 -- Mulai dari B1: keluar barisan (bot ganjil ke kanan, genap ke kiri),
 -- maju ke depan target, chat "<DisplayName> Hadir!", lalu kembali lewat
 -- jalur yang sama. Setelah itu giliran bot berikutnya.
+--
+-- Formasi tengah (Frontline.lua): bot maju lurus dari posisi barisannya
+-- ke depan target, geser ke titik lapor, chat "<DisplayName> Hadir!",
+-- lalu kembali ke posisi barisan semula.
 
 return {
     Execute = function()
@@ -40,6 +45,7 @@ return {
         local WALK_TIMEOUT = 8     -- batas waktu per titik jalan (detik)
         local TURN_TIMEOUT = 25    -- lewati bot yang tidak melapor (detik)
         local RETURN_TIMEOUT = 10  -- batas tunggu bot kembali (detik)
+        local FRONTLINE_FRONT_DISTANCE = 3 -- jarak titik lapor di depan target (formasi tengah)
 
         local botOrder = {
 
@@ -72,6 +78,14 @@ return {
         -- STATE
         --------------------------------------------------
 
+        -- Mode barisan yang mendukung absen.
+        local SUPPORTED_MODES = {
+            follow = true,
+            frontline = true,
+        }
+
+        local currentMode = nil
+
         local generation = 0
         local running = false
         local resuming = false
@@ -89,7 +103,8 @@ return {
 
         local function isValid(myGeneration)
             return myGeneration == generation
-                and vars.ActiveMode == "follow"
+                and currentMode ~= nil
+                and vars.ActiveMode == currentMode
         end
 
         local function getRoot(player)
@@ -149,7 +164,7 @@ return {
             return true
         end
 
-        local function takeTurn(target, myIndex, myGeneration)
+        local function takeTurn(target, myIndex, myGeneration, mode)
             local character = LocalPlayer.Character
             local humanoid = character
                 and character:FindFirstChildOfClass("Humanoid")
@@ -160,25 +175,59 @@ return {
                 return
             end
 
-            -- Lepas sementara dari barisan follow.
-            if vars.ModeControllers.follow then
-                vars.ModeControllers.follow()
+            -- Lepas sementara dari barisan (follow / frontline).
+            local releaseMode = vars.ModeControllers[mode]
+
+            if releaseMode then
+                releaseMode()
             end
 
             humanoid.AutoRotate = true
 
             local cf = targetRoot.CFrame
-            local side = (myIndex % 2 == 1) and 1 or -1
-            local lane = cf.RightVector * (side * LANE_OFFSET)
-            local front = cf.Position + cf.LookVector * FRONT_DISTANCE
-
             local home = root.Position
-            local outPoint = home + lane
-            local lanePoint = front + lane
+            local front
+            local path
 
-            if walkTo(humanoid, root, outPoint, myGeneration)
-                and walkTo(humanoid, root, lanePoint, myGeneration)
-                and walkTo(humanoid, root, front, myGeneration) then
+            if mode == "frontline" then
+
+                -- Formasi tengah: maju lurus dari posisi barisan ke
+                -- baris depan target, lalu geser ke titik lapor.
+                front = cf.Position
+                    + cf.LookVector * FRONTLINE_FRONT_DISTANCE
+
+                local lateral = (home - cf.Position):Dot(cf.RightVector)
+
+                path = {
+                    front + cf.RightVector * lateral,
+                    front,
+                }
+
+            else
+
+                local side = (myIndex % 2 == 1) and 1 or -1
+                local lane = cf.RightVector * (side * LANE_OFFSET)
+
+                front = cf.Position + cf.LookVector * FRONT_DISTANCE
+
+                path = {
+                    home + lane,
+                    front + lane,
+                    front,
+                }
+
+            end
+
+            local arrived = true
+
+            for _, point in ipairs(path) do
+                if not walkTo(humanoid, root, point, myGeneration) then
+                    arrived = false
+                    break
+                end
+            end
+
+            if arrived then
 
                 -- Menghadap target saat lapor.
                 humanoid.AutoRotate = false
@@ -197,9 +246,16 @@ return {
 
                 humanoid.AutoRotate = true
 
-                if walkTo(humanoid, root, lanePoint, myGeneration)
-                    and walkTo(humanoid, root, outPoint, myGeneration) then
+                local returned = true
 
+                for index = #path - 1, 1, -1 do
+                    if not walkTo(humanoid, root, path[index], myGeneration) then
+                        returned = false
+                        break
+                    end
+                end
+
+                if returned then
                     walkTo(humanoid, root, home, myGeneration)
                 end
 
@@ -207,15 +263,23 @@ return {
 
             humanoid.AutoRotate = true
 
-            -- Sambung lagi Follow.lua tanpa chat "Siap!".
-            if vars.ActiveMode == "follow"
+            -- Sambung lagi formasi (Follow.lua / Frontline.lua) tanpa chat "Siap!".
+            local resumeMode = nil
+
+            if mode == "follow" then
+                resumeMode = vars.StartFollow
+            elseif mode == "frontline" then
+                resumeMode = vars.StartFrontline
+            end
+
+            if vars.ActiveMode == mode
                 and myGeneration == generation
-                and vars.StartFollow then
+                and resumeMode then
 
                 _G.BotConfirmChatAt = os.clock()
 
                 resuming = true
-                pcall(vars.StartFollow, target)
+                pcall(resumeMode, target)
                 resuming = false
 
             end
@@ -259,7 +323,7 @@ return {
             end
         end
 
-        local function startAbsen(target)
+        local function startAbsen(target, mode)
             if running then
                 return
             end
@@ -296,6 +360,8 @@ return {
 
             local myGeneration = generation
 
+            currentMode = mode
+
             running = true
             reported = {}
 
@@ -308,7 +374,7 @@ return {
                     end
 
                     if index == myIndex then
-                        takeTurn(target, myIndex, myGeneration)
+                        takeTurn(target, myIndex, myGeneration, mode)
                     else
                         waitForBot(userId, homes[userId], myGeneration)
                     end
@@ -378,12 +444,13 @@ return {
                 return
             end
 
-            -- Hanya berlaku saat barisan "ikuti saya" aktif.
-            if vars.ActiveMode ~= "follow" or not vars.CommandTarget then
+            -- Hanya berlaku saat barisan "ikuti saya" (follow) atau
+            -- "formasi tengah" (frontline) aktif.
+            if not SUPPORTED_MODES[vars.ActiveMode] or not vars.CommandTarget then
                 return
             end
 
-            startAbsen(vars.CommandTarget)
+            startAbsen(vars.CommandTarget, vars.ActiveMode)
         end
 
         local channels = TextChatService:FindFirstChild("TextChannels")
