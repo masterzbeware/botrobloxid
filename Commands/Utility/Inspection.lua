@@ -1,0 +1,671 @@
+-- Inspection.lua
+-- Pemeriksaan kerapian saat formasi "Backline" (Backline.lua) aktif.
+--
+-- Perintah (Admin atau CommandTarget):
+--   tegak grak
+--
+-- B1 (bot pertama di botOrder) menjadi pemeriksa. Dari barisannya B1 maju
+-- ke jalur di depan barisan, lalu berhenti di depan B2:
+--   1. chat  "Periksa kerapian <DisplayName>!"
+--   2. memainkan animasi pemeriksaan (ANIMATION_ID)
+--   3. setelah animasi selesai: chat "Pemeriksaan selesai!"
+--   4. chat "<DisplayName> lengkap dan rapi!"
+-- Lalu lanjut ke B3, B4, dan seterusnya. Setelah bot terakhir selesai,
+-- B1 kembali ke posisinya di barisan Backline.
+--
+-- Bot lain tetap diam di barisan Backline.
+
+return {
+    Execute = function()
+
+        local Players = game:GetService("Players")
+        local TextChatService = game:GetService("TextChatService")
+        local RunService = game:GetService("RunService")
+        local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+        local LocalPlayer = Players.LocalPlayer
+
+        if not LocalPlayer then
+            return
+        end
+
+        _G.BotVars = _G.BotVars or {}
+
+        local vars = _G.BotVars
+
+        vars.ModeControllers = vars.ModeControllers or {}
+
+        local Admin = loadstring(game:HttpGet(
+            "https://raw.githubusercontent.com/masterzbeware/botrobloxid/main/Administrator/Admin.lua"
+        ))()
+
+        local Distance = nil
+
+        pcall(function()
+            Distance = loadstring(game:HttpGet(
+                "https://raw.githubusercontent.com/masterzbeware/botrobloxid/main/Administrator/Distance.lua"
+            ))()
+        end)
+
+        --------------------------------------------------
+        -- PENGATURAN
+        --------------------------------------------------
+
+        local ANIMATION_ID = "131440566114600"
+
+        local LANE_FORWARD = 4      -- jalur jalan pemeriksa, di depan barisan
+        local INSPECT_FORWARD = 2.5 -- jarak berdiri pemeriksa di depan bot
+        local WALK_TIMEOUT = 8      -- batas waktu per titik jalan (detik)
+
+        local ANIMATION_FALLBACK = 5 -- lama tunggu jika panjang animasi tidak terbaca
+        local ANIMATION_MAX = 30     -- batas tunggu animasi (detik)
+
+        -- Posisi barisan Backline (samakan dengan Backline.lua).
+        local BACKLINE_DISTANCE = 6
+        local BACKLINE_SPACING = 6
+
+        local botOrder = {
+
+            "11960702834", -- Bot 1
+            "11957234942", -- Bot 2
+
+            "11954814620", -- Bot 3
+            "11960661126", -- Bot 4
+
+            "11954816098", -- Bot 5
+            "11960770617", -- Bot 6
+
+            "11965361702", -- Bot 7
+            "11954797420", -- Bot 8
+            "12033761173", -- Bot 9
+            "12053266712", -- Bot 10
+            "12054957255", -- Bot 11
+
+        }
+
+        local COMMANDS = {
+            ["tegak grak"] = true,
+        }
+
+        --------------------------------------------------
+        -- STATE
+        --------------------------------------------------
+
+        local generation = 0
+        local running = false
+        local currentTarget = nil
+        local holdConnection = nil
+
+        local function getRoot(player)
+            local character = player and player.Character
+
+            return character
+                and character:FindFirstChild("HumanoidRootPart")
+        end
+
+        local function getHumanoid()
+            local character = LocalPlayer.Character
+
+            return character
+                and character:FindFirstChildOfClass("Humanoid")
+        end
+
+        local function flatDistance(a, b)
+            return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+        end
+
+        local function isValid(myGeneration)
+            return myGeneration == generation
+                and vars.ActiveMode == "backline"
+                and vars.CommandTarget == currentTarget
+        end
+
+        local function sendChat(message)
+            local channels = TextChatService:FindFirstChild("TextChannels")
+            local channel = channels and channels:FindFirstChild("RBXGeneral")
+
+            if channel then
+                pcall(function()
+                    channel:SendAsync(message)
+                end)
+
+                return
+            end
+
+            pcall(function()
+                ReplicatedStorage.DefaultChatSystemChatEvents
+                    .SayMessageRequest:FireServer(message, "All")
+            end)
+        end
+
+        --------------------------------------------------
+        -- KEMBALI KE BARISAN BACKLINE
+        -- Dihitung di file ini sendiri (tidak memanggil Backline.lua)
+        -- dengan rumus posisi barisan yang sama.
+        --------------------------------------------------
+
+        local function stopHold()
+            if holdConnection then
+                holdConnection:Disconnect()
+                holdConnection = nil
+            end
+
+            local humanoid = getHumanoid()
+
+            if humanoid then
+                humanoid.AutoRotate = true
+            end
+        end
+
+        local function holdBackline(target)
+            stopHold()
+
+            holdConnection = RunService.Heartbeat:Connect(function()
+
+                if vars.ActiveMode ~= "backline"
+                    or vars.CommandTarget ~= target then
+
+                    stopHold()
+                    return
+                end
+
+                local humanoid = getHumanoid()
+                local root = getRoot(LocalPlayer)
+                local targetRoot = getRoot(target)
+
+                if not humanoid
+                    or not root
+                    or not targetRoot
+                    or humanoid.Health <= 0 then
+
+                    return
+                end
+
+                local activeBots = {}
+
+                for _, id in ipairs(botOrder) do
+                    if Players:GetPlayerByUserId(tonumber(id)) then
+                        table.insert(activeBots, id)
+                    end
+                end
+
+                local index = table.find(
+                    activeBots,
+                    tostring(LocalPlayer.UserId)
+                )
+
+                if not index then
+                    return
+                end
+
+                local distance = BACKLINE_DISTANCE
+
+                if Distance then
+                    local special = nil
+
+                    pcall(function()
+                        special = Distance:GetDistance(
+                            tostring(LocalPlayer.UserId),
+                            tostring(target.UserId)
+                        )
+                    end)
+
+                    if special then
+                        distance = special
+                    end
+                end
+
+                local offset = (index - (#activeBots + 1) / 2)
+                    * BACKLINE_SPACING
+
+                local cf = targetRoot.CFrame
+
+                local goal = cf.Position
+                    - cf.LookVector * distance
+                    + cf.RightVector * offset
+
+                if (root.Position - goal).Magnitude > 1.5 then
+                    humanoid.AutoRotate = true
+                    humanoid:MoveTo(goal)
+                    return
+                end
+
+                -- Sudah sampai: menghadap arah yang sama dengan target.
+                humanoid.AutoRotate = false
+                root.CFrame = CFrame.new(root.Position) * (cf - cf.Position)
+
+            end)
+        end
+
+        -- Dipanggil mode lain / perintah stop untuk membatalkan pemeriksaan.
+        vars.ModeControllers.inspection = function()
+            generation = generation + 1
+            running = false
+
+            stopHold()
+        end
+
+        --------------------------------------------------
+        -- ANIMASI PEMERIKSAAN
+        --------------------------------------------------
+
+        local function restoreNormalAnimation()
+            local character = LocalPlayer.Character
+            local humanoid = getHumanoid()
+
+            if not character or not humanoid then
+                return
+            end
+
+            local animator = humanoid:FindFirstChildOfClass("Animator")
+
+            if animator then
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    if track.Priority == Enum.AnimationPriority.Action
+                        or track.Priority == Enum.AnimationPriority.Action2
+                        or track.Priority == Enum.AnimationPriority.Action3
+                        or track.Priority == Enum.AnimationPriority.Action4 then
+
+                        pcall(function()
+                            track:Stop(0.15)
+                        end)
+                    end
+                end
+            end
+
+            local animateScript = character:FindFirstChild("Animate")
+
+            if animateScript and animateScript:IsA("LocalScript") then
+                pcall(function()
+                    animateScript.Enabled = false
+                end)
+
+                task.wait()
+
+                pcall(function()
+                    animateScript.Enabled = true
+                end)
+            end
+
+            pcall(function()
+                humanoid:ChangeState(Enum.HumanoidStateType.Running)
+            end)
+        end
+
+        -- Memainkan animasi dan menunggu sampai selesai.
+        local function playInspectionAnimation(myGeneration)
+            local humanoid = getHumanoid()
+
+            if not humanoid then
+                return false
+            end
+
+            local track = nil
+
+            for attempt = 1, 3 do
+
+                if not isValid(myGeneration) then
+                    return false
+                end
+
+                local ok, result = pcall(function()
+                    return humanoid:PlayEmoteAndGetAnimTrackById(ANIMATION_ID)
+                end)
+
+                if ok and result then
+                    track = result
+                    break
+                end
+
+                task.wait(0.1)
+
+            end
+
+            if not track then
+                warn(
+                    "[Inspection] Animasi gagal dimainkan:",
+                    ANIMATION_ID
+                )
+
+                return false
+            end
+
+            local finished = false
+
+            local connection = track.Stopped:Connect(function()
+                finished = true
+            end)
+
+            local length = track.Length
+
+            if not length or length <= 0 then
+                length = ANIMATION_FALLBACK
+            end
+
+            local limit = math.min(length + 1.5, ANIMATION_MAX)
+            local startTime = os.clock()
+
+            while not finished
+                and os.clock() - startTime < limit do
+
+                if not isValid(myGeneration) then
+                    break
+                end
+
+                task.wait(0.1)
+            end
+
+            connection:Disconnect()
+
+            pcall(function()
+                track:Stop(0.15)
+            end)
+
+            restoreNormalAnimation()
+
+            return true
+        end
+
+        --------------------------------------------------
+        -- PEMERIKSAAN
+        --------------------------------------------------
+
+        local function walkTo(humanoid, root, position, myGeneration)
+            local startTime = os.clock()
+
+            while os.clock() - startTime < WALK_TIMEOUT do
+
+                if not isValid(myGeneration)
+                    or humanoid.Health <= 0
+                    or not root.Parent then
+
+                    return false
+                end
+
+                if flatDistance(root.Position, position) <= 1.5 then
+                    return true
+                end
+
+                humanoid:MoveTo(position)
+                task.wait(0.1)
+
+            end
+
+            return true
+        end
+
+        local function inspectBot(humanoid, root, player, myGeneration)
+            local botRoot = getRoot(player)
+            local targetRoot = getRoot(currentTarget)
+
+            if not botRoot or not targetRoot then
+                -- Bot ini tidak ada / belum siap: lewati.
+                return true
+            end
+
+            local forward = targetRoot.CFrame.LookVector
+
+            local lanePoint = botRoot.Position + forward * LANE_FORWARD
+            local spotPoint = botRoot.Position + forward * INSPECT_FORWARD
+
+            -- Turun dari jalur ke titik periksa di depan bot.
+            if not walkTo(humanoid, root, lanePoint, myGeneration)
+                or not walkTo(humanoid, root, spotPoint, myGeneration) then
+
+                return false
+            end
+
+            -- Menghadap bot yang diperiksa.
+            humanoid.AutoRotate = false
+
+            root.CFrame = CFrame.lookAt(
+                root.Position,
+                Vector3.new(
+                    botRoot.Position.X,
+                    root.Position.Y,
+                    botRoot.Position.Z
+                )
+            )
+
+            local name = player.DisplayName
+
+            sendChat("Periksa kerapian " .. name .. "!")
+            task.wait(1.2)
+
+            if not isValid(myGeneration) then
+                return false
+            end
+
+            playInspectionAnimation(myGeneration)
+
+            if not isValid(myGeneration) then
+                return false
+            end
+
+            sendChat("Pemeriksaan selesai!")
+            task.wait(1.2)
+
+            if not isValid(myGeneration) then
+                return false
+            end
+
+            sendChat(name .. " lengkap dan rapi!")
+            task.wait(1.2)
+
+            humanoid.AutoRotate = true
+
+            -- Naik lagi ke jalur sebelum lanjut ke bot berikutnya.
+            return walkTo(humanoid, root, lanePoint, myGeneration)
+        end
+
+        local function startInspection(target)
+            if running then
+                return
+            end
+
+            -- Daftar bot aktif sesuai urutan (B1, B2, B3, ...).
+            local bots = {}
+
+            for _, id in ipairs(botOrder) do
+
+                local player = Players:GetPlayerByUserId(tonumber(id))
+
+                if player and player ~= target then
+                    table.insert(bots, player)
+                end
+
+            end
+
+            -- Hanya B1 yang berjalan memeriksa; bot lain diam.
+            if #bots < 2 or bots[1] ~= LocalPlayer then
+                return
+            end
+
+            generation = generation + 1
+
+            local myGeneration = generation
+
+            running = true
+            currentTarget = target
+
+            task.spawn(function()
+
+                local humanoid = getHumanoid()
+                local root = getRoot(LocalPlayer)
+                local targetRoot = getRoot(target)
+
+                if not humanoid or not root or not targetRoot then
+                    running = false
+                    return
+                end
+
+                -- Lepas sementara dari barisan Backline.
+                if vars.ModeControllers.backline then
+                    pcall(vars.ModeControllers.backline)
+                end
+
+                stopHold()
+
+                humanoid.AutoRotate = true
+
+                local home = root.Position
+                local completed = true
+
+                -- Maju ke jalur di depan barisan.
+                local forward = targetRoot.CFrame.LookVector
+
+                if not walkTo(
+                    humanoid,
+                    root,
+                    home + forward * LANE_FORWARD,
+                    myGeneration
+                ) then
+                    completed = false
+                end
+
+                -- Periksa B2, B3, B4, dan seterusnya.
+                if completed then
+
+                    for index = 2, #bots do
+
+                        if not isValid(myGeneration) then
+                            completed = false
+                            break
+                        end
+
+                        if not inspectBot(
+                            humanoid,
+                            root,
+                            bots[index],
+                            myGeneration
+                        ) then
+                            completed = false
+                            break
+                        end
+
+                    end
+
+                end
+
+                -- Kembali ke jalur di atas posisi sendiri.
+                if completed then
+
+                    local currentRoot = getRoot(target)
+
+                    if currentRoot then
+                        walkTo(
+                            humanoid,
+                            root,
+                            home + currentRoot.CFrame.LookVector * LANE_FORWARD,
+                            myGeneration
+                        )
+                    end
+
+                end
+
+                humanoid.AutoRotate = true
+
+                -- Sambung lagi barisan Backline.
+                if vars.ActiveMode == "backline"
+                    and vars.CommandTarget == target
+                    and myGeneration == generation then
+
+                    holdBackline(target)
+
+                end
+
+                if myGeneration == generation then
+                    running = false
+                end
+
+            end)
+        end
+
+        --------------------------------------------------
+        -- CHAT
+        --------------------------------------------------
+
+        local function handleMessage(message, sender)
+            if type(message) ~= "string" or not sender then
+                return
+            end
+
+            if message:find("[/\\@#$%%^&*()|]")
+                or message:match("^%s*!") then
+
+                return
+            end
+
+            local text = message:lower()
+                :gsub("[^%w%s]", " ")
+                :gsub("%s+", " ")
+                :match("^%s*(.-)%s*$")
+
+            if not COMMANDS[text] then
+                return
+            end
+
+            local isAdmin = false
+
+            pcall(function()
+                isAdmin = Admin:IsAdmin(sender)
+            end)
+
+            local isCommandTarget = vars.CommandTarget == sender
+
+            if vars.AdminHandover
+                and Admin.AllowedUsers
+                and Admin.AllowedUsers[sender.UserId] == true then
+
+                isAdmin = false
+                isCommandTarget = false
+            end
+
+            if not isAdmin and not isCommandTarget then
+                return
+            end
+
+            -- Hanya berlaku saat formasi Backline aktif.
+            if vars.ActiveMode ~= "backline" or not vars.CommandTarget then
+                return
+            end
+
+            startInspection(vars.CommandTarget)
+        end
+
+        local channels = TextChatService:FindFirstChild("TextChannels")
+        local channel = channels and channels:FindFirstChild("RBXGeneral")
+
+        if channel then
+
+            channel.MessageReceived:Connect(function(message)
+
+                local source = message.TextSource
+
+                if source then
+                    handleMessage(
+                        message.Text,
+                        Players:GetPlayerByUserId(source.UserId)
+                    )
+                end
+
+            end)
+
+        else
+
+            local function connectPlayer(player)
+                player.Chatted:Connect(function(message)
+                    handleMessage(message, player)
+                end)
+            end
+
+            for _, player in ipairs(Players:GetPlayers()) do
+                connectPlayer(player)
+            end
+
+            Players.PlayerAdded:Connect(connectPlayer)
+
+        end
+
+    end
+}
