@@ -33,6 +33,8 @@ return {
         --
         -- Sinkron dance ke pengirim (Admin atau CommandTarget):
         --   sync / mirror / syncdance / dance
+        --   senam / joget
+        --   mulai senam / mulai joget
         --   (Bot 1, 2, 3, 4, 5, 6, ... semua sinkron dance
         --    ke Admin yang mengetik perintah)
         --
@@ -281,6 +283,8 @@ return {
         --------------------------------------------------
         -- Sinkron dance ke pengirim (Admin atau CommandTarget):
         --   sync / mirror / syncdance / dance
+        --   senam / joget
+        --   mulai senam / mulai joget
         --
         -- Batalkan sync (HANYA Admin):
         --   unsync / batalkan sync
@@ -291,6 +295,10 @@ return {
 
         local INTENTS = {
 
+            -- Sinkron dance ke pengirim.
+            -- "mulai" hanya kata pendamping (0 poin) supaya
+            -- "mulai senam" / "mulai, senam" / "mulai joget"
+            -- tidak dianggap nama pemain.
             sync = {
                 Priority = 1,
 
@@ -299,6 +307,11 @@ return {
                     mirror = 2,
                     syncdance = 2,
                     dance = 2,
+
+                    senam = 2,
+                    joget = 2,
+
+                    mulai = 0,
                 },
             },
 
@@ -907,7 +920,8 @@ return {
             end
 
             --------------------------------------------------
-            -- SYNC / MIRROR / SYNCDANCE / DANCE
+            -- SYNC / MIRROR / SYNCDANCE / DANCE / SENAM / JOGET
+            -- (termasuk "mulai senam" / "mulai joget")
             -- ADMIN ATAU COMMAND TARGET. Target = pengirim perintah.
             --------------------------------------------------
 
@@ -1069,7 +1083,9 @@ return {
         print("[Sync] Loaded successfully.")
         print("[Sync] Remote:", RequestSync:GetFullName())
         print("[Sync] Commands:")
-        print("[Sync] sync / mirror / syncdance")
+        print("[Sync] sync / mirror / syncdance / dance")
+        print("[Sync] senam / joget")
+        print("[Sync] mulai senam / mulai joget")
         print("[Sync] unsync / batalkan sync")
         print("[Sync] stop")
         print("----------------------------------------")
