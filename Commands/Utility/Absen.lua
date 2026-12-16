@@ -18,6 +18,7 @@ return {
 
         local Players = game:GetService("Players")
         local TextChatService = game:GetService("TextChatService")
+        local RunService = game:GetService("RunService")
         local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
         local LocalPlayer = Players.LocalPlayer
@@ -46,6 +47,10 @@ return {
         local TURN_TIMEOUT = 25    -- lewati bot yang tidak melapor (detik)
         local RETURN_TIMEOUT = 10  -- batas tunggu bot kembali (detik)
         local FRONTLINE_FRONT_DISTANCE = 3 -- jarak titik lapor di depan target (formasi tengah)
+
+        -- Posisi barisan formasi tengah (samakan dengan Frontline.lua).
+        local FRONTLINE_DISTANCE = 6 -- jarak baris depan dari target
+        local FRONTLINE_SPACING = 6  -- jarak antar bot
 
         local botOrder = {
 
@@ -86,6 +91,10 @@ return {
 
         local currentMode = nil
 
+        -- Menahan posisi formasi tengah setelah giliran absen selesai.
+        local holdConnection = nil
+        local stopHold = nil
+
         local generation = 0
         local running = false
         local resuming = false
@@ -93,6 +102,10 @@ return {
 
         -- Dipanggil mode lain / perintah stop untuk membatalkan absen.
         vars.ModeControllers.absen = function()
+            if stopHold then
+                stopHold()
+            end
+
             if resuming then
                 return
             end
@@ -140,6 +153,117 @@ return {
         -- GILIRAN BOT INI
         --------------------------------------------------
 
+        --------------------------------------------------
+        -- KEMBALI KE FORMASI TENGAH
+        -- Dihitung di file ini sendiri (tidak memanggil Frontline.lua)
+        -- dengan rumus posisi barisan yang sama.
+        --------------------------------------------------
+
+        local Distance = nil
+
+        pcall(function()
+            Distance = loadstring(game:HttpGet(
+                "https://raw.githubusercontent.com/masterzbeware/botrobloxid/main/Administrator/Distance.lua"
+            ))()
+        end)
+
+        stopHold = function()
+            if holdConnection then
+                holdConnection:Disconnect()
+                holdConnection = nil
+            end
+
+            local character = LocalPlayer.Character
+            local humanoid = character
+                and character:FindFirstChildOfClass("Humanoid")
+
+            if humanoid then
+                humanoid.AutoRotate = true
+            end
+        end
+
+        local function holdFrontline(target)
+            stopHold()
+
+            holdConnection = RunService.Heartbeat:Connect(function()
+
+                if vars.ActiveMode ~= "frontline"
+                    or vars.CommandTarget ~= target then
+
+                    stopHold()
+                    return
+                end
+
+                local character = LocalPlayer.Character
+                local humanoid = character
+                    and character:FindFirstChildOfClass("Humanoid")
+                local root = getRoot(LocalPlayer)
+                local targetRoot = getRoot(target)
+
+                if not humanoid
+                    or not root
+                    or not targetRoot
+                    or humanoid.Health <= 0 then
+
+                    return
+                end
+
+                local activeBots = {}
+
+                for _, id in ipairs(botOrder) do
+                    if Players:GetPlayerByUserId(tonumber(id)) then
+                        table.insert(activeBots, id)
+                    end
+                end
+
+                local index = table.find(
+                    activeBots,
+                    tostring(LocalPlayer.UserId)
+                )
+
+                if not index then
+                    return
+                end
+
+                local distance = FRONTLINE_DISTANCE
+
+                if Distance then
+                    local special = nil
+
+                    pcall(function()
+                        special = Distance:GetDistance(
+                            tostring(LocalPlayer.UserId),
+                            tostring(target.UserId)
+                        )
+                    end)
+
+                    if special then
+                        distance = special
+                    end
+                end
+
+                local offset = (index - (#activeBots + 1) / 2)
+                    * FRONTLINE_SPACING
+
+                local cf = targetRoot.CFrame
+
+                local goal = cf.Position
+                    + cf.LookVector * distance
+                    + cf.RightVector * offset
+
+                if (root.Position - goal).Magnitude > 1.5 then
+                    humanoid.AutoRotate = true
+                    humanoid:MoveTo(goal)
+                    return
+                end
+
+                -- Sudah sampai: menghadap arah yang sama dengan target.
+                humanoid.AutoRotate = false
+                root.CFrame = CFrame.new(root.Position) * (cf - cf.Position)
+
+            end)
+        end
+
         local function walkTo(humanoid, root, position, myGeneration)
             local startTime = os.clock()
 
@@ -181,6 +305,8 @@ return {
             if releaseMode then
                 releaseMode()
             end
+
+            stopHold()
 
             humanoid.AutoRotate = true
 
@@ -269,7 +395,7 @@ return {
             if mode == "follow" then
                 resumeMode = vars.StartFollow
             elseif mode == "frontline" then
-                resumeMode = vars.StartFrontline
+                resumeMode = holdFrontline
             end
 
             if vars.ActiveMode == mode
