@@ -735,11 +735,34 @@ return {
         -- COMMAND HANDLER
         --------------------------------------------------
 
+        -- Pesan yang sama dari pengirim yang sama bisa tiba dua kali
+        -- (lewat OnIncomingMessage dan Chatted). Penanda ini dipakai untuk
+        -- mengabaikan yang kedua.
+        local lastHandledKey = nil
+        local lastHandledAt = -math.huge
+
         local function handleCommand(message, sender)
 
             if not isMainAdmin(sender) then
                 return
             end
+
+            -- Abaikan pesan kembar (lihat lastHandledKey di atas) supaya
+            -- perintah dan chat balasan tidak diproses dua kali.
+            local handledKey =
+                tostring(sender.UserId) .. "|" .. tostring(message)
+
+            local handledNow = os.clock()
+
+            if handledKey == lastHandledKey
+                and handledNow - lastHandledAt < 1 then
+
+                return
+
+            end
+
+            lastHandledKey = handledKey
+            lastHandledAt = handledNow
 
             local intent, args = classify(message)
 

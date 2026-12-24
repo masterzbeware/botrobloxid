@@ -327,12 +327,25 @@ return {
                     return false
                 end
 
-                local ok, result = pcall(function()
-                    return humanoid:PlayEmoteAndGetAnimTrackById(ANIMATION_ID)
+                -- PlayEmoteAndGetAnimTrackById mengembalikan DUA nilai:
+                -- (berhasil, track). Keduanya harus ditangkap, kalau tidak
+                -- "track" berisi boolean, track.Stopped error, dan
+                -- pemeriksa berhenti di bot pertama.
+                local ok, played, result = pcall(function()
+                    return humanoid:PlayEmoteAndGetAnimTrackById(
+                        tonumber(ANIMATION_ID) or ANIMATION_ID
+                    )
                 end)
 
-                if ok and result then
-                    track = result
+                if ok and played then
+                    if typeof(played) == "Instance" then
+                        track = played
+                    elseif typeof(result) == "Instance" then
+                        track = result
+                    end
+                end
+
+                if track then
                     break
                 end
 
