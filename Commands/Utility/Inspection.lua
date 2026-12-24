@@ -6,9 +6,10 @@
 --   check kerapian / periksa perlengkapan / cek perlengkapan /
 --   check perlengkapan
 --
--- Urutan: "formasi belakang" (Backline.lua) -> "tegak grak" ->
--- "periksa kerapian mulai". "tegak grak" hanya aba-aba dan tidak
--- memulai pemeriksaan; pemeriksaan baru mulai oleh perintah di atas.
+-- Urutan: "formasi belakang" (Backline.lua) -> "tegak grak" / "stop" /
+-- "siap grak" -> "periksa kerapian mulai". Aba-aba itu tidak
+-- memulai pemeriksaan; pemeriksaan baru mulai oleh perintah di atas,
+-- juga setelah "stop" (formasi Backline sebelumnya tetap dikenali).
 --
 -- B1 (bot pertama di botOrder) menjadi pemeriksa. Dari barisannya B1 maju
 -- ke jalur di depan barisan, lalu berhenti di depan B2:
@@ -17,10 +18,11 @@
 --   3. setelah animasi selesai: chat "Pemeriksaan selesai!"
 --   4. chat "<DisplayName> lengkap dan rapi!"
 -- Lalu lanjut ke B3, B4, dan seterusnya. Setelah bot terakhir selesai,
--- B1 kembali ke posisinya di barisan Backline.
+-- B1 kembali ke posisinya di barisan.
 --
 -- Selama pemeriksaan, bot lain berhenti mengikuti target dan diam di
--- posisinya. Setelah selesai, semua bot kembali ke barisan Backline.
+-- posisinya. Setelah selesai, semua bot tetap diam di posisinya dan
+-- tidak mengikuti Target / CommandTarget lagi sampai ada perintah baru.
 
 return {
     Execute = function()
@@ -70,6 +72,10 @@ return {
         local FREEZE_TIMEOUT = 300   -- batas bot lain menunggu pemeriksaan selesai (detik)
         local FINISH_DELAY = 1.5     -- jeda sebelum bot lain kembali mengikuti target (detik)
 
+        -- false: setelah pemeriksaan semua bot diam di posisinya dan TIDAK
+        -- mengikuti Target / CommandTarget lagi. true: kembali ke Backline.
+        local FOLLOW_AFTER_INSPECTION = false
+
         -- Posisi barisan Backline (samakan dengan Backline.lua).
         local BACKLINE_DISTANCE = 6
         local BACKLINE_SPACING = 6
@@ -115,6 +121,27 @@ return {
         local holdConnection = nil
         local inspectedCount = 0
 
+        -- True jika formasi Backline pernah aktif dan belum digantikan mode
+        -- lain. Tetap true setelah "stop" / "tegak grak" / "siap grak"
+        -- (ActiveMode kosong), jadi pemeriksaan tetap bisa dimulai.
+        local backlineFormed = false
+
+        RunService.Heartbeat:Connect(function()
+
+            local mode = vars.ActiveMode
+
+            if mode == "backline" then
+
+                backlineFormed = true
+
+            elseif mode ~= nil then
+
+                backlineFormed = false
+
+            end
+
+        end)
+
         local function getRoot(player)
             local character = player and player.Character
 
@@ -135,8 +162,6 @@ return {
 
         local function isValid(myGeneration)
             return myGeneration == generation
-                and vars.ActiveMode == "backline"
-                and vars.CommandTarget == currentTarget
         end
 
         local function sendChat(message)
@@ -177,6 +202,11 @@ return {
         end
 
         local function holdBackline(target)
+            if not FOLLOW_AFTER_INSPECTION then
+                stopHold()
+                return
+            end
+
             stopHold()
 
             holdConnection = RunService.Heartbeat:Connect(function()
@@ -569,7 +599,7 @@ return {
                 local root = getRoot(LocalPlayer)
                 local targetRoot = getRoot(target)
 
-                if not humanoid or not root or not targetRoot then
+                if not humanoid or not root then
                     running = false
                     return
                 end
@@ -587,7 +617,7 @@ return {
                 local completed = true
 
                 -- Maju ke jalur di depan barisan.
-                local forward = targetRoot.CFrame.LookVector
+                local forward = (targetRoot or root).CFrame.LookVector
 
                 if not walkTo(
                     humanoid,
@@ -636,6 +666,28 @@ return {
                 end
 
                 humanoid.AutoRotate = true
+
+                -- Kembali ke posisi semula di barisan dan menghadap ke depan
+                -- (tidak mengikuti target lagi).
+                if completed
+                    and not FOLLOW_AFTER_INSPECTION
+                    and myGeneration == generation then
+
+                    if walkTo(humanoid, root, home, myGeneration) then
+
+                        humanoid.AutoRotate = false
+
+                        root.CFrame = CFrame.lookAt(
+                            root.Position,
+                            root.Position
+                                + Vector3.new(forward.X, 0, forward.Z)
+                        )
+
+                        humanoid.AutoRotate = true
+
+                    end
+
+                end
 
                 -- Sambung lagi barisan Backline.
                 if vars.ActiveMode == "backline"
@@ -706,8 +758,9 @@ return {
                 return
             end
 
-            -- Hanya berlaku saat formasi Backline aktif.
-            if vars.ActiveMode ~= "backline" or not vars.CommandTarget then
+            -- Hanya berlaku setelah formasi Backline (juga setelah
+            -- tegak grak / stop / siap grak).
+            if not backlineFormed then
                 return
             end
 
