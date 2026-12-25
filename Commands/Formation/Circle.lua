@@ -15,6 +15,7 @@ return {
         local RunService = game:GetService("RunService")
         local TextChatService = game:GetService("TextChatService")
         local ReplicatedStorage = game:GetService("ReplicatedStorage")
+        local HttpService = game:GetService("HttpService")
 
         local LocalPlayer = Players.LocalPlayer
 
@@ -89,6 +90,98 @@ return {
         end
 
         Distance = distanceResult
+
+        --------------------------------------------------
+        -- LOAD CONFIG
+        --
+        -- Semua pengaturan Circle ada di Config/Follow.json (kategori
+        -- "circle"). File ini tidak menyimpan nilai pengaturan apa pun,
+        -- bahkan sementara. Jika config gagal dimuat atau tidak lengkap,
+        -- Circle tidak jalan.
+        --------------------------------------------------
+
+        local Config = nil
+
+        do
+            local ok, result = pcall(function()
+
+                return HttpService:JSONDecode(game:HttpGet(
+                    "https://raw.githubusercontent.com/masterzbeware/botrobloxid/main/Config/Follow.json"
+                ))
+
+            end)
+
+            if not ok or type(result) ~= "table" then
+
+                warn(
+                    "[Circle] Gagal load Config/Follow.json:",
+                    tostring(result)
+                )
+
+                return
+
+            end
+
+            local circleConfig = result.circle
+
+            if type(circleConfig) ~= "table" then
+
+                warn(
+                    "[Circle] Config/Follow.json: kategori 'circle' wajib ada"
+                )
+
+                return
+
+            end
+
+            local requiredTypes = {
+                formation = {
+                    adminCircleDistance = "number",
+                    defaultBotCircleDistance = "number",
+                },
+                movement = {
+                    arrivalTolerance = "number",
+                },
+                bots = {
+                    botOrder = "table",
+                },
+            }
+
+            for category, keys in pairs(requiredTypes) do
+
+                local section = circleConfig[category]
+
+                if type(section) ~= "table" then
+
+                    warn(
+                        "[Circle] Config/Follow.json: kategori 'circle."
+                        .. category .. "' wajib ada"
+                    )
+
+                    return
+
+                end
+
+                for key, expectedType in pairs(keys) do
+
+                    if type(section[key]) ~= expectedType then
+
+                        warn(
+                            "[Circle] Config/Follow.json: 'circle."
+                            .. category .. "." .. key
+                            .. "' wajib ada dan bertipe " .. expectedType
+                        )
+
+                        return
+
+                    end
+
+                end
+
+            end
+
+            Config = circleConfig
+        end
 
         --------------------------------------------------
         -- VARIABLES
@@ -622,8 +715,11 @@ return {
         -- FORMATION DISTANCE
         --------------------------------------------------
 
-        local adminCircleDistance = 6
-        local defaultBotCircleDistance = 6
+        local adminCircleDistance = Config.formation.adminCircleDistance
+        local defaultBotCircleDistance = Config.formation.defaultBotCircleDistance
+
+        -- Jarak (studs) dari titik tujuan yang dianggap sudah sampai.
+        local arrivalTolerance = Config.movement.arrivalTolerance
 
         --------------------------------------------------
         -- BOT ORDER
@@ -632,25 +728,7 @@ return {
         -- Bot yang disconnect otomatis dilewati.
         -- Urutan relatif bot yang tersisa tetap konsisten.
 
-local botOrder = {
-
-    "11960702834", -- Bot 1
-    "11957234942", -- Bot 2
-
-    "11954814620", -- Bot 3
-    "11960661126", -- Bot 4
-
-    "11954816098", -- Bot 5
-    "11960770617", -- Bot 6
-
-    "11965361702", -- Bot 7
-    "11954797420", -- Bot 8
-    "12033761173", -- Bot 9
-    "12053266712", -- Bot 10
-    "12054957255", -- Bot 11
-
-
-}
+local botOrder = Config.bots.botOrder
 
         --------------------------------------------------
         -- DYNAMIC ACTIVE BOT LIST
@@ -1097,7 +1175,7 @@ local botOrder = {
                     -- MOVE BOT
                     --------------------------------------------------
 
-                    if distanceToTarget > 1.5 then
+                    if distanceToTarget > arrivalTolerance then
                         humanoid.AutoRotate = true
 
                         humanoid:MoveTo(

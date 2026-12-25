@@ -9,6 +9,7 @@ return {
         local RunService = game:GetService("RunService")
         local TextChatService = game:GetService("TextChatService")
         local ReplicatedStorage = game:GetService("ReplicatedStorage")
+        local HttpService = game:GetService("HttpService")
 
         local LocalPlayer = Players.LocalPlayer
 
@@ -39,6 +40,100 @@ return {
         local Distance = loadstring(game:HttpGet(
             "https://raw.githubusercontent.com/masterzbeware/botrobloxid/main/Administrator/Distance.lua"
         ))()
+
+        ----------------------------------------------------------------
+        -- LOAD CONFIG
+        --
+        -- Semua pengaturan Follow ada di Config/Follow.json. File ini
+        -- tidak menyimpan nilai pengaturan apa pun, bahkan sementara.
+        -- Jika config gagal dimuat atau tidak lengkap, Follow tidak jalan.
+        ----------------------------------------------------------------
+
+        local Config = nil
+
+        do
+            local ok, result = pcall(function()
+
+                return HttpService:JSONDecode(game:HttpGet(
+                    "https://raw.githubusercontent.com/masterzbeware/botrobloxid/main/Config/Follow.json"
+                ))
+
+            end)
+
+            if not ok or type(result) ~= "table" then
+
+                warn(
+                    "[Follow] Gagal load Config/Follow.json:",
+                    tostring(result)
+                )
+
+                return
+
+            end
+
+            local followConfig = result.follow
+
+            if type(followConfig) ~= "table" then
+
+                warn(
+                    "[Follow] Config/Follow.json: kategori 'follow' wajib ada"
+                )
+
+                return
+
+            end
+
+            local requiredTypes = {
+                distance = {
+                    adminFollowDistance = "number",
+                    defaultBotFollowDistance = "number",
+                    distanceRefresh = "number",
+                },
+                movement = {
+                    moveInterval = "number",
+                    arrivalTolerance = "number",
+                    moveRetargetDistance = "number",
+                },
+                bots = {
+                    botOrder = "table",
+                },
+            }
+
+            for category, keys in pairs(requiredTypes) do
+
+                local section = followConfig[category]
+
+                if type(section) ~= "table" then
+
+                    warn(
+                        "[Follow] Config/Follow.json: kategori '"
+                        .. category .. "' wajib ada"
+                    )
+
+                    return
+
+                end
+
+                for key, expectedType in pairs(keys) do
+
+                    if type(section[key]) ~= expectedType then
+
+                        warn(
+                            "[Follow] Config/Follow.json: '"
+                            .. category .. "." .. key
+                            .. "' wajib ada dan bertipe " .. expectedType
+                        )
+
+                        return
+
+                    end
+
+                end
+
+            end
+
+            Config = followConfig
+        end
 
         ----------------------------------------------------------------
         -- VARIABLES
@@ -581,39 +676,29 @@ return {
         -- DISTANCE
         ----------------------------------------------------------------
 
-        local adminFollowDistance = 3
-        local defaultBotFollowDistance = 3
+        local adminFollowDistance = Config.distance.adminFollowDistance
+        local defaultBotFollowDistance = Config.distance.defaultBotFollowDistance
 
         -- Jarak dan status Admin target dihitung ulang tiap interval
         -- ini (detik), bukan setiap frame.
-        local distanceRefresh = 1
+        local distanceRefresh = Config.distance.distanceRefresh
 
         -- Perintah jalan (MoveTo) dikirim paling sering sekali per
         -- interval ini (detik), bukan setiap frame.
-        local moveInterval = 0.1
+        local moveInterval = Config.movement.moveInterval
+
+        -- Jarak (studs) dari titik tujuan yang dianggap sudah sampai.
+        local arrivalTolerance = Config.movement.arrivalTolerance
+
+        -- Tujuan yang bergeser lebih jauh dari ini (studs) membuat
+        -- MoveTo dikirim ulang langsung.
+        local moveRetargetDistance = Config.movement.moveRetargetDistance
 
         ----------------------------------------------------------------
         -- BOT ORDER
         ----------------------------------------------------------------
 
-local botOrder = {
-
-    "11960702834", -- Bot 1
-    "11957234942", -- Bot 2
-
-    "11954814620", -- Bot 3
-    "11960661126", -- Bot 4
-
-    "11954816098", -- Bot 5
-    "11960770617", -- Bot 6
-
-    "11965361702", -- Bot 7
-    "11954797420", -- Bot 8
-    "12033761173", -- Bot 9
-    "12053266712", -- Bot 10
-    "12054957255", -- Bot 11
-
-}
+local botOrder = Config.bots.botOrder
 
         ----------------------------------------------------------------
         -- UPDATE CHARACTER
@@ -1107,7 +1192,7 @@ local botOrder = {
                         -- JALAN
                         ------------------------------------------------
 
-                        if distanceToTarget > 1.5 then
+                        if distanceToTarget > arrivalTolerance then
 
                             if not humanoid.AutoRotate then
 
@@ -1122,7 +1207,7 @@ local botOrder = {
                                 or (
                                     lastMoveTarget
                                     - targetPosition
-                                ).Magnitude > 2 then
+                                ).Magnitude > moveRetargetDistance then
 
                                 lastMoveAt = now
                                 lastMoveTarget = targetPosition

@@ -1,0 +1,58 @@
+{
+    "follow": {
+        "distance": {
+            "adminFollowDistance": 3,
+            "defaultBotFollowDistance": 3,
+            "distanceRefresh": 1
+        },
+
+        "movement": {
+            "moveInterval": 0.1,
+            "arrivalTolerance": 1.5,
+            "moveRetargetDistance": 2
+        },
+
+        "bots": {
+            "botOrder": [
+                "11960702834",
+                "11957234942",
+                "11954814620",
+                "11960661126",
+                "11954816098",
+                "11960770617",
+                "11965361702",
+                "11954797420",
+                "12033761173",
+                "12053266712",
+                "12054957255"
+            ]
+        }
+    },
+
+    "circle": {
+        "formation": {
+            "adminCircleDistance": 6,
+            "defaultBotCircleDistance": 6
+        },
+
+        "movement": {
+            "arrivalTolerance": 1.5
+        },
+
+        "bots": {
+            "botOrder": [
+                "11960702834",
+                "11957234942",
+                "11954814620",
+                "11960661126",
+                "11954816098",
+                "11960770617",
+                "11965361702",
+                "11954797420",
+                "12033761173",
+                "12053266712",
+                "12054957255"
+            ]
+        }
+    }
+}
