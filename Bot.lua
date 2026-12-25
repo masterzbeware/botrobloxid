@@ -109,6 +109,7 @@ local commandFiles = {
     "Movement/Follow.lua",
     "Utility/Absen.lua",
     "Utility/Inspection.lua",
+    "Utility/Greetings.lua",
     "Admin/AdminCommand.lua",
     "Formation/Frontline.lua",
     
@@ -290,6 +291,7 @@ local executionOrder = {
     "follow",
     "absen",
     "inspection",
+    "greetings",
     "admincommand",
 
     "rest",

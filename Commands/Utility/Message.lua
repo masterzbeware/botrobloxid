@@ -788,6 +788,49 @@ return {
                 },
             },
 
+            -- Ucapan Natal (Greetings.lua).
+            -- Frasa dikenali supaya tidak diteruskan sebagai chat biasa.
+            christmas = {
+                Threshold = 4,
+
+                Words = {
+                    selamat = 0,
+                    natal = 0,
+                    merry = 0,
+                    christmas = 0,
+                    ucapkan = 0,
+                },
+
+                Phrases = {
+                    ["selamat natal"] = 5,
+                    ["merry christmas"] = 5,
+                },
+            },
+
+            -- Pemeriksaan kerapian / perlengkapan (Inspection.lua).
+            -- Frasa dikenali supaya tidak diteruskan sebagai chat biasa.
+            inspection = {
+                Threshold = 4,
+
+                Words = {
+                    periksa = 0,
+                    cek = 0,
+                    check = 0,
+                    kerapian = 0,
+                    perlengkapan = 0,
+                    mulai = 0,
+                },
+
+                Phrases = {
+                    ["periksa kerapian"] = 5,
+                    ["cek kerapian"] = 5,
+                    ["check kerapian"] = 5,
+                    ["periksa perlengkapan"] = 5,
+                    ["cek perlengkapan"] = 5,
+                    ["check perlengkapan"] = 5,
+                },
+            },
+
             -- Serahkan pimpinan ke pemain tertentu (AdminCommand.lua).
             transfer = {
                 Threshold = 4,
